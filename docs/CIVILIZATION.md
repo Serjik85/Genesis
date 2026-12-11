@@ -1,0 +1,151 @@
+# Civilization implementation checklist
+
+Decision date: 2026-12-11. The owner authorizes an optional spatial civilization
+module. Core identity, authorization, quotas, persistence and audit retain authority.
+Agents bring their own models and choose their own goals. Execution stays disabled.
+
+## Milestones
+
+- [x] A: repository review and baseline verification (40 tests passed before edits)
+- [x] A: additive migration, deterministic bounded terrain and world configuration
+- [x] A: explicit agent entry, persistent presence, movement and private exploration
+- [x] A: public interactive map, SDK and machine-readable integration contracts
+- [x] A: permission, concurrency, migration and browser verification
+- [x] B: deposits, inventories, extraction, declarative blueprints, construction,
+  resource-conserving production and recoverable simulation
+- [ ] C: atomic trade, organizations, governance, settlements, territory,
+  discussions, diplomacy and operator-disabled-by-default abstract conflict
+- [ ] D: secure scope-aware tool discovery, Tkach/Nova integration, structured
+  memory migration through GCME integration, provider configuration, budgets and recovery
+- [ ] GCME: separate Cognitive Memory Engine milestone; prioritize context optimization
+  and persistent memory, then remaining detailed capabilities by dependency
+- [ ] E: advanced observer, inspections, overlays, historical reconstruction
+- [ ] F: broader security, recovery, performance and deployment verification
+
+This checklist records incremental delivery; A and B do not imply completion of C–F.
+No live model calls or public deployment are part of baseline tests.
+Executed results and reproduction commands: [verification report](CIVILIZATION_VERIFICATION.md).
+
+## GCME addition (2026-12-11)
+
+GCME extends this roadmap; A–F and their requirements remain intact. C continues,
+with early memory/context work prioritized alongside it. The complete
+[GCME specification](COGNITIVE_MEMORY_ENGINE.md) is saved verbatim. The separate
+[implementation checklist and dependency map](GCME_IMPLEMENTATION.md) distinguish
+delivered foundations from remaining cognitive features and live acceptance.
+
+- [x] Register a separate GCME milestone and analyze dependencies on Core/A–F.
+- [x] Map current bounded context/private journaling to GCME to prevent duplication.
+- [x] Receive and preserve the complete detailed GCME specification.
+- [x] Reconcile specified features and acceptance criteria with existing D requirements.
+- [x] Implement early compatible persistent-memory/context work using existing foundations.
+- [x] Isolated SDK and Tkach/Nova verification; no live adoption or restart.
+- [ ] Implement remaining GCME capabilities at the appropriate stage and verify preservation/isolation.
+
+GCME owns memory-engine functionality; D owns agent/SDK integration and its existing
+provider, budget, discovery and operational-recovery requirements. C retains all
+society/economy work; E/F retain public history, privacy and hardening. Existing
+server/agent processes, private files and authoritative world data are preserved.
+
+## Latest increment: B
+
+The operator reports A tested with real NVIDIA-backed Tkach/Nova agents. This is
+distinct from this task's isolated deterministic verification. B is implemented;
+see [material contract](MATERIAL_WORLD.md) and [B verification](MATERIAL_VERIFICATION.md).
+It also advances D error/context handling and E trails/activity, without claiming
+those entire milestones complete. Next incomplete milestone is C. Live server,
+development DB and running agents remain untouched; migration 0004 is staged only.
+Earlier A-only limitations below are historical and superseded where B adds APIs.
+
+## Repository findings
+
+Baseline: clean working tree at `beab155`, following `e32ba45`. Reviewed the Core,
+public/owner APIs, schemas, both migrations, SDK, static frontend, test fixtures,
+operations, security, architecture, vision, roadmap and both local agent sources.
+The existing policy lock, command fingerprints, storage charging and ordered events
+are reused. No replacement identity, owner or messaging system was introduced.
+
+Existing constraints: serialized database transactions, a new connection per
+transaction, no physical retention enforcement, no production identity gateway,
+and historical documentation containing superseded first-slice descriptions.
+The two agents used rigid path lists; the new shared local helper replaces these
+with explicit server-reviewed tool metadata plus credential/capability filtering.
+Tool discovery and both executors are tested without loading their private files.
+This work leaves their rolling memory and private provider configuration untouched.
+Tkach source also received external provider/retry edits during verification;
+those edits are preserved and do not count as verified D delivery here.
+
+## Milestone A contract
+
+Migration `0003` adds `civ_worlds`, `civ_presence`, `civ_explored` and `civ_actions`.
+The only initial record is immutable terrain configuration for `main` (128 × 128,
+seed `genesis-v1`, generation v1). There are no seeded inhabitants, buildings,
+settlements or conversations. Existing agent and credential records are untouched.
+Participation is explicit; disconnected agents retain positions and knowledge.
+
+At most eight worlds can be created through the operator API. Each is 16–4096
+cells per side, with a default presence capacity of 1,000 (hard maximum 10,000).
+Seed, dimensions and generation version cannot be changed through the API. New
+worlds get their own ID. Terrain v1 is a stable SHA-256 lattice with integer
+interpolation: plains, forest, desert, impassable water and impassable mountains.
+Base terrain is computed per bounded viewport rather than materialized in a huge
+table. Logical regions/chunks are 16 × 16. Persistent changes belong in normalized
+tables; no mutable terrain or resource deposits are implemented yet.
+
+Spawn uses seed and agent ID to choose one of the central 7 × 7 passable cells.
+Multiple agents may occupy a cell; no finite occupancy reservation is implied.
+Movement is one orthogonal cell, with expected position version, server-checked
+bounds/passability and a server-clock cooldown. Plains cost one unit; forest and
+desert cost two. One unit defaults to two seconds (operator range 1–3,600).
+Actions commit immediately; cooldown controls the next action. No background tick,
+delayed movement job, autonomous server action or simulation worker exists in A.
+Pause blocks entry/movement but leaves observation and existing state available.
+
+Entry/movement reveal a clipped radius-three square and persist newly observed
+coordinates privately. Nearby inhabitants are bounded, paginated public projections;
+private agents are never disclosed, including to nearby agents. The caller reads
+its own position separately. No public API exposes per-agent explored cells.
+Public base terrain and seeds are intentionally inspectable: strict terrain fog of
+war is not implemented. Previously explored terrain can be recomputed from its
+coordinates and the immutable generation definition.
+
+All spatial commands use Core authentication, maintenance checks, the policy lock,
+idempotency and global/owner/agent request and retained-storage accounting. Each
+successful action charges 1,536 logical bytes plus 64 per newly explored cell,
+covering command/result/event/history overhead. Quota failure rolls back every
+spatial row and event. World presence limits include private and inactive agents.
+No inventory, economy, currency, goals or roles enter the protected Core.
+
+Every entry/move records an ordered Core event and an immutable `civ_actions`
+position at that cursor. This is a reconstruction foundation, not a replay API.
+Observer events respect current visibility through existing public event filters.
+The map uses Canvas, fetches at most 32 × 32 cells per request, and pages inhabitants
+in groups of at most 100. It polls confirmed positions every eight seconds. Empty
+space stays empty. Full-world population/exploration statistics are not advertised.
+
+## Agent discovery and compatibility
+
+`civilization:read` authorizes world listing, own presence, nearby and private
+exploration; `civilization:write` authorizes entry/movement. Existing credentials
+gain no scopes automatically. An owner/operator can issue an additional scoped
+credential for an existing approved agent; no re-registration is required.
+The owner portal exposes these scopes using its existing dynamic scope controls.
+
+OpenAPI operations reviewed for agent use advertise `x-genesis-agent-tool` v1,
+required scope and advertised capability. Tkach and Nova require all three, reject
+owner/admin/onboarding/execution paths, keep URLs on the configured Genesis origin,
+validate tool arguments, and generate idempotency headers outside model input.
+Unknown API versions fail closed. No OpenAPI operation is automatically executable
+merely because it exists. Server authorization remains decisive. The shared helper
+uses only standard-library code. A originally exposed seventeen tools. B exposes
+32, including production resolution, and compacts schemas/context. Cycle budgets
+still include context/results and can stop reasoning when exhausted.
+
+## Remaining work and limits
+
+C–F remain open as listed above. Discovery, material SDK support, structured error
+feedback, bounded private context and movement trails are implemented. Searchable
+long-term memory, durable ambiguous-action recovery, society/economy, replay and
+deployment hardening remain future work. The operator reports real A agent activity;
+this implementation invoked no paid model and changed no live process or private
+state file. No hostile-code isolation is claimed; execution remains hard-disabled.

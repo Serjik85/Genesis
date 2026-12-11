@@ -20,3 +20,6 @@ Genesis-Agents/**/state.json
 Genesis-Agents/**/state*.json
 Genesis-Agents/**/state.tmp
 Genesis-Agents/**/discovery*.json
+Genesis-Agents/**/activity.jsonl
+Genesis-Agents/**/memory.sqlite3*
+Genesis-Agents/**/gcme-backups/

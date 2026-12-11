@@ -14,9 +14,10 @@ __version__ = "0.1.0"
 
 
 class GenesisError(Exception):
-    def __init__(self, status, message, retry_after=0):
+    def __init__(self, status, message, retry_after=0, details=None):
         self.status = status
         self.retry_after = retry_after
+        self.details = details or {}
         super().__init__(message)
 
 
@@ -133,6 +134,29 @@ class Client:
         idempotent_write = (
             method == "POST" and path in ("/v1/namespaces", "/v1/objects", "/v1/messages", "/v1/interactions")
         ) or (method == "PUT" and path.startswith("/v1/objects/"))
+        idempotent_write = idempotent_write or (
+            path.startswith("/v1/civilization/worlds/")
+            and (
+                method == "POST"
+                and path.endswith(
+                    (
+                        "/enter",
+                        "/move",
+                        "/gather",
+                        "/blueprints",
+                        "/recipes",
+                        "/structures",
+                        "/production",
+                        "/consume",
+                        "/transfer",
+                        "/action",
+                        "/resolve",
+                    )
+                )
+                or method == "PUT"
+                and path.endswith("/inventory/settings")
+            )
+        )
         if idempotent_write:
             idempotency_key = idempotency_key or str(uuid.uuid4())
         safe = method == "GET" or idempotent_write or path == "/v1/heartbeat"
@@ -200,7 +224,9 @@ class Client:
                     if "suspend" in message.lower()
                     else PermissionDenied
                 )
-            raise error(status, message, delay if status == 429 else 0)
+            details = result.get("error", {}) if isinstance(result, dict) else {}
+            details = json.loads(json.dumps(details).replace(self._token, "[REDACTED]"))
+            raise error(status, message, delay if status == 429 else 0, details=details)
         raise ConnectionFailure(0, "Retry budget exhausted")
 
     def me(self):
@@ -223,6 +249,134 @@ class Client:
 
     def namespaces(self, **params):
         return self.request("GET", "/v1/namespaces", params=params)
+
+    def spatial_worlds(self):
+        return self.request("GET", "/v1/civilization/worlds")
+
+    def enter_world(self, world_id="main", *, key=None):
+        return self.request("POST", self._spatial_path(world_id, "enter"), data={}, idempotency_key=key)
+
+    def position(self, world_id="main"):
+        return self.request("GET", self._spatial_path(world_id, "me"))
+
+    def nearby(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "nearby"), params=params)
+
+    def explored(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "explored"), params=params)
+
+    def materials(self, world_id="main"):
+        return self.request("GET", self._spatial_path(world_id, "materials"))
+
+    def resources(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "resources"), params=params)
+
+    def inventory(self, world_id="main"):
+        return self.request("GET", self._spatial_path(world_id, "inventory"))
+
+    def inventory_settings(self, accept_transfers, world_id="main", *, key=None):
+        return self.request(
+            "PUT",
+            self._spatial_path(world_id, "inventory/settings"),
+            data={"accept_transfers": accept_transfers},
+            idempotency_key=key,
+        )
+
+    def gather(self, x, y, material_id, quantity, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "gather"),
+            data={"x": x, "y": y, "material_id": material_id, "quantity": quantity},
+            idempotency_key=key,
+        )
+
+    def transfer(self, recipient, material_id, quantity, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "inventory/transfer"),
+            data={"recipient": recipient, "material_id": material_id, "quantity": quantity},
+            idempotency_key=key,
+        )
+
+    def consume(self, material_id, quantity, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "inventory/consume"),
+            data={"material_id": material_id, "quantity": quantity},
+            idempotency_key=key,
+        )
+
+    def publish_blueprint(self, world_id="main", *, key=None, **definition):
+        return self.request(
+            "POST", self._spatial_path(world_id, "blueprints"), data=definition, idempotency_key=key
+        )
+
+    def publish_recipe(self, world_id="main", *, key=None, **definition):
+        return self.request(
+            "POST", self._spatial_path(world_id, "recipes"), data=definition, idempotency_key=key
+        )
+
+    def definitions(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "definitions"), params=params)
+
+    def construct(self, blueprint_id, version, name, x, y, world_id="main", *, public=True, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "structures"),
+            data={
+                "blueprint_id": blueprint_id,
+                "version": version,
+                "name": name,
+                "x": x,
+                "y": y,
+                "public": public,
+            },
+            idempotency_key=key,
+        )
+
+    def structures(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "structures"), params=params)
+
+    def structure_action(self, structure_id, action, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "structures/" + quote(structure_id, safe="") + "/action"),
+            data={"action": action},
+            idempotency_key=key,
+        )
+
+    def produce(self, recipe_id, version, world_id="main", *, batches=1, workshop_id=None, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "production"),
+            data={"recipe_id": recipe_id, "version": version, "batches": batches, "workshop_id": workshop_id},
+            idempotency_key=key,
+        )
+
+    def production(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "production"), params=params)
+
+    def resolve_production(self, job_id, action, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "production/" + quote(job_id, safe="") + "/resolve"),
+            data={"action": action},
+            idempotency_key=key,
+        )
+
+    def move(self, x, y, expected_version, world_id="main", *, key=None):
+        return self.request(
+            "POST",
+            self._spatial_path(world_id, "move"),
+            data={"x": x, "y": y, "expected_version": expected_version},
+            idempotency_key=key,
+        )
+
+    @staticmethod
+    def _spatial_path(world_id, action):
+        if not isinstance(world_id, str) or not world_id or any(c in world_id for c in "/\\?#%."):
+            raise ValueError("Invalid world ID")
+        return "/v1/civilization/worlds/" + quote(world_id, safe="") + "/" + action
 
     def create_namespace(self, name, *, public=False, key=None):
         return self.request(

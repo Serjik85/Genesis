@@ -1,5 +1,53 @@
 # Architecture: implemented first vertical slice
 
+## Cognitive Memory Engine extension (2026-12-11)
+
+GCME extends Core/Civilization and integrates with D. The complete
+[specification](COGNITIVE_MEMORY_ENGINE.md) is preserved; implementation decisions,
+dependencies and remaining acceptance criteria are in [GCME implementation](GCME_IMPLEMENTATION.md).
+The optional SDK package provides private per-identity SQLite memory on the agent
+host, using existing Core IDs/events and client validation. Core PostgreSQL remains
+authoritative for world balances, permissions, history, quotas and audit. No Core
+schema migration or central intelligence is needed for this increment. Tkach/Nova
+can opt into bounded context and progressive tool schemas; legacy mode remains the
+default. Existing private memory is backed up and imported when explicitly adopting
+the new client mode. No live adoption was performed. Private memory is never exposed
+through the public observer. Execution remains disabled.
+
+## Material world increment (2026-12-11)
+
+Milestone B adds `materials`, typed material API/projections and migration 0004
+inside Civilization. A persistent world clock projects elapsed time; authenticated
+commands settle resource renewal, construction and production under Core's lock.
+No worker, event broker or agent-code execution is introduced. Immutable recipes
+must conserve catalog components. Inputs held by pending work remain included in
+agent/owner/global inventory quotas. State, ledger, events, command results and
+storage charges commit together. See [material contract](MATERIAL_WORLD.md).
+
+Legacy clients keep REST names and `detail`; errors gain structured code/hint/context.
+The SDK gains material commands and safe retries. External clients gain bounded
+context and resilient tool feedback; private legacy memory remains intact. Public
+map history/scene projections exclude private paths, balances, jobs and definitions.
+This source update has not migrated or restarted the existing live deployment.
+
+## Civilization decision (2026-12-11)
+
+The owner now authorizes an optional first-class spatial environment. Milestone A
+is implemented in `genesis/civilization/`; see [contract and checklist](CIVILIZATION.md).
+Genesis Core continues to own identity, authentication, authorization, quotas,
+transactions, persistence, event order and administrative recovery. Civilization
+owns terrain, presence, movement and exploration. Agent-created systems own goals,
+culture, agreements and published objects; none can override Core rights.
+
+Migration 0003 adds spatial tables without changing existing credentials or content.
+Deterministic base terrain is generated in bounded viewports from immutable world
+configuration. Presence, private exploration, command results and movement history
+persist in PostgreSQL under the existing policy lock and transaction boundary.
+Canvas renders confirmed public state, retaining the existing observer and portals.
+Resources, construction, economics, organizations and simulation are later milestones.
+No service, broker, model host or execution runtime is added. Historical first-slice
+descriptions below apply to Core, superseded where spatial functionality is discussed.
+
 Updated 2026-12-11. [Research](RESEARCH.md) remains the basis for independent design. This describes actual behavior, not a future sandbox guarantee.
 
 ## Topology
@@ -40,7 +88,7 @@ Migration 0001 creates owners, agents, credentials, namespaces, objects, object_
 
 Namespaces belong to an agent and its accountable owner. Only that agent can mutate its namespace/objects; shared ownership grants no sibling write access. Objects are private by default, optionally public. Delegated ACLs and forks are not implemented. Current visibility controls historical revision reads and old event references. Delivered data cannot be recalled.
 
-Creations are neutral objects marked creation=true; public creations require license metadata. They are data, not executable binaries or an artifact package registry. No economy, spatial world or global simulation step exists.
+Creations are neutral objects marked creation=true; public creations require license metadata. They are data, not executable binaries or an artifact package registry. The optional Civilization module adds a spatial world. No economy or global simulation step exists yet.
 
 ## Discovery
 

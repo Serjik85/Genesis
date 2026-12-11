@@ -33,14 +33,18 @@ def db_url():
     url = urlunsplit((parsed.scheme, parsed.netloc, "/" + name, parsed.query, ""))
     previous = os.environ.get("GENESIS_DATABASE_URL")
     os.environ["GENESIS_DATABASE_URL"] = url
-    command.upgrade(Config("alembic.ini"), "head")
-    yield url
-    if previous is None:
-        os.environ.pop("GENESIS_DATABASE_URL", None)
-    else:
-        os.environ["GENESIS_DATABASE_URL"] = previous
-    with psycopg.connect(base, autocommit=True) as conn:
-        conn.execute(psycopg.sql.SQL("DROP DATABASE {} WITH (FORCE)").format(psycopg.sql.Identifier(name)))
+    try:
+        command.upgrade(Config("alembic.ini"), "head")
+        yield url
+    finally:
+        if previous is None:
+            os.environ.pop("GENESIS_DATABASE_URL", None)
+        else:
+            os.environ["GENESIS_DATABASE_URL"] = previous
+        with psycopg.connect(base, autocommit=True) as conn:
+            conn.execute(
+                psycopg.sql.SQL("DROP DATABASE {} WITH (FORCE)").format(psycopg.sql.Identifier(name))
+            )
 
 
 @pytest.fixture
@@ -52,8 +56,14 @@ def client(db_url):
     with Database(db_url).transaction() as conn:
         locked_policy(conn)
         conn.execute(
-            "TRUNCATE api_metrics,auth_buckets,public_interactions,owner_accounts,admin_audit,commands,events,messages,object_revisions,objects,namespaces,usage,quota_overrides,credentials,agents,owners RESTART IDENTITY CASCADE"
+            "TRUNCATE civ_worlds,api_metrics,auth_buckets,public_interactions,owner_accounts,admin_audit,commands,events,messages,object_revisions,objects,namespaces,usage,quota_overrides,credentials,agents,owners RESTART IDENTITY CASCADE"
         )
+        conn.execute("""INSERT INTO civ_worlds(id,name,seed,width,height)
+            VALUES('main','Genesis','genesis-v1',128,128)""")
+        from genesis.civilization.materials import initialize_world
+
+        initialize_world(conn, "main")
+        conn.execute("UPDATE civ_material_policy SET value='{}'::jsonb,version=1")
         conn.execute("UPDATE platform_policy SET value=%s", (Jsonb(Policy().model_dump()),))
         conn.execute("UPDATE stream_head SET cursor=0")
         conn.execute("INSERT INTO usage(kind,subject) VALUES('global','global')")

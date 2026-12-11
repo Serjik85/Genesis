@@ -5,6 +5,7 @@ pg_dump/pg_restore. Never modifies the database named in that URL. No secret out
 """
 
 import argparse
+import json
 import os
 import secrets
 import subprocess
@@ -18,6 +19,8 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from genesis.app import create_app
+from genesis.civilization import materials
+from genesis.civilization.terrain import tile
 from genesis.config import Settings
 from genesis.db import Database, locked_policy
 from genesis.security import issue
@@ -63,7 +66,93 @@ def main():
             headers["Idempotency-Key"] = "object"
             payload = {"namespace_id": ns["id"], "name": "Durable record", "payload": {"proof": "retained"}}
             obj = client.post("/v1/objects", headers=headers, json=payload).json()
+            spatial_headers = {**headers, "Idempotency-Key": "spatial-entry"}
+            spatial_path = "/v1/civilization/worlds/main"
+            entered = client.post(spatial_path + "/enter", headers=spatial_headers, json={})
+            assert entered.status_code == 200
+            entered = entered.json()
+            with Database(urls[0]).transaction() as conn:
+                locked_policy(conn)
+                w = materials.get_world(conn, "main")
+                resources = materials.resource_view(conn, w, 48, 48, 32, 32)["items"]
+                deposit = next(r for r in resources if tile(w, r["x"], r["y"])["passable"])
+                # Disposable fixture only, never a production movement API.
+                conn.execute(
+                    "UPDATE civ_presence SET x=%s,y=%s WHERE agent_id=%s",
+                    (deposit["x"], deposit["y"], agent["id"]),
+                )
+
+            def material_command(path, body, key):
+                response = client.post(
+                    spatial_path + path, headers={**headers, "Idempotency-Key": key}, json=body
+                )
+                assert response.status_code == 200
+                return response.json()
+
+            material = deposit["material_id"]
+            material_command(
+                "/gather",
+                {"x": deposit["x"], "y": deposit["y"], "material_id": material, "quantity": 5},
+                "gather",
+            )
+            bp = material_command(
+                "/blueprints",
+                {
+                    "name": "Restore store",
+                    "kind": "storage",
+                    "materials": [{"material_id": material, "quantity": 1}],
+                    "capacity": 100,
+                    "duration_seconds": 86400,
+                },
+                "blueprint",
+            )
+            building = material_command(
+                "/structures",
+                {
+                    "name": "Restore building",
+                    "blueprint_id": bp["id"],
+                    "version": 1,
+                    "x": deposit["x"],
+                    "y": deposit["y"],
+                },
+                "construct",
+            )
+            recipe = material_command(
+                "/recipes",
+                {
+                    "name": "Restore recipe",
+                    "inputs": [{"material_id": material, "quantity": 2}],
+                    "outputs": [{"material_id": material, "quantity": 1}],
+                    "duration_seconds": 86400,
+                },
+                "recipe",
+            )
+            job = material_command("/production", {"recipe_id": recipe["id"], "version": 1}, "production")
+            expected_position = client.get(spatial_path + "/me", headers=headers).json()
+            known = client.get(spatial_path + "/explored", headers=headers).json()
+            usage = client.get("/v1/me", headers=headers).json()["usage"]
             expected_events = client.get("/v1/events", headers=headers).json()
+        with Database(urls[0]).transaction() as conn:
+            actions = conn.execute("SELECT * FROM civ_actions ORDER BY cursor").fetchall()
+            tables = (
+                "civ_material_policy",
+                "civ_materials",
+                "civ_resource_rules",
+                "civ_deposits",
+                "civ_inventory",
+                "civ_definitions",
+                "civ_definition_versions",
+                "civ_structures",
+                "civ_jobs",
+                "civ_material_ledger",
+            )
+            material_state = {
+                table: sorted(
+                    json.dumps(r["row"], sort_keys=True)
+                    for r in conn.execute(f"SELECT row_to_json(t) AS row FROM {table} t").fetchall()
+                )
+                for table in tables
+            }
         info = psycopg.conninfo.conninfo_to_dict(urls[0])
         env = {
             **os.environ,
@@ -94,8 +183,50 @@ def main():
             assert restored.get("/v1/events", headers=headers).json() == expected_events
             assert restored.post("/v1/objects", headers=headers, json=payload).json() == obj
             assert restored.get("/admin/api/audit", headers=ah).json()
+            position = restored.get(spatial_path + "/me", headers=headers).json()
+            assert position == expected_position
+            assert restored.post(spatial_path + "/enter", headers=spatial_headers, json={}).json() == entered
+            assert restored.get(spatial_path + "/explored", headers=headers).json() == known
+            # Requests themselves change rate counters; retained storage must be identical.
+            restored_usage = restored.get("/v1/me", headers=headers).json()["usage"]
+            assert [(r["kind"], r["subject"], r["storage_bytes"]) for r in restored_usage] == [
+                (r["kind"], r["subject"], r["storage_bytes"]) for r in usage
+            ]
+        with Database(urls[1]).transaction() as conn:
+            assert conn.execute("SELECT * FROM civ_actions ORDER BY cursor").fetchall() == actions
+            restored_materials = {
+                table: sorted(
+                    json.dumps(r["row"], sort_keys=True)
+                    for r in conn.execute(f"SELECT row_to_json(t) AS row FROM {table} t").fetchall()
+                )
+                for table in tables
+            }
+            assert restored_materials == material_state
+            locked_policy(conn)
+            conn.execute("UPDATE civ_worlds SET sim_seconds=sim_seconds+172800")
+        with TestClient(create_app(Settings(urls[1]))) as restored:
+            for path, key in (
+                ("/production/" + job["id"] + "/resolve", "finish-production"),
+                ("/structures/" + building["id"] + "/action", "finish-building"),
+            ):
+                first = restored.post(
+                    spatial_path + path,
+                    headers={**headers, "Idempotency-Key": key},
+                    json={"action": "complete"},
+                )
+                assert first.status_code == 200
+                assert (
+                    restored.post(
+                        spatial_path + path,
+                        headers={**headers, "Idempotency-Key": key},
+                        json={"action": "complete"},
+                    ).json()
+                    == first.json()
+                )
         print(
-            "PASS: native PostgreSQL dump/restore retained policy, credentials, object, events, idempotency and audit"
+            "PASS: native PostgreSQL dump/restore retained policy, credentials, objects, events, "
+            "idempotency, audit, presence, exploration, history, material ledger, inventory, definitions, "
+            "pending production/construction and storage accounting; restored work completes once"
         )
     finally:
         if previous_url is None:

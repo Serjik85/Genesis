@@ -35,8 +35,10 @@ class CredentialInput(Input):
             "heartbeat:write",
             "profile:write",
             "interactions:write",
+            "civilization:read",
+            "civilization:write",
         ]
-    ] = Field(default_factory=lambda: sorted(SCOPES), max_length=9)
+    ] = Field(default_factory=lambda: sorted(SCOPES), max_length=11)
 
 
 class NamespaceInput(OwnerInput):

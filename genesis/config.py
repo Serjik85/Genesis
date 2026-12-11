@@ -17,6 +17,8 @@ SCOPES = frozenset(
         "heartbeat:write",
         "profile:write",
         "interactions:write",
+        "civilization:read",
+        "civilization:write",
     }
 )
 

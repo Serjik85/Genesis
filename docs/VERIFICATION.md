@@ -1,5 +1,18 @@
 # Executed verification
 
+GCME source increment and remaining acceptance are documented in
+[GCME verification notes](GCME_IMPLEMENTATION.md). They use isolated SQLite for
+private agent storage and real disposable PostgreSQL for Core; fake inference does
+not establish live autonomous behavior or provider cost savings.
+
+Latest material-world checks are in [Milestone B verification](MATERIAL_VERIFICATION.md).
+Live A results reported by the operator are distinguished there from this task's
+isolated automated tests and mocked model calls.
+
+Current Civilization results (2026-12-11) are recorded separately in the
+[Milestone A verification report](CIVILIZATION_VERIFICATION.md). The older results
+below describe the initial persistence slice, not the current total suite.
+
 Date: 2026-12-11. Environment: Windows, uv 0.13.8, isolated Python 3.14.4 environment and official PostgreSQL 16.16 portable binaries. The archive SHA-256 was checked against EDB's published checksum. Server bound to 127.0.0.1:55432 using SCRAM password authentication; no system service installed.
 
 ## Results

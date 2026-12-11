@@ -1,5 +1,47 @@
 # Roadmap and unresolved decisions
 
+## GCME extension and early memory priority (2026-12-11)
+
+The owner adds **GCME — Genesis Cognitive Memory Engine** as a separate milestone,
+extending the existing architecture. The complete [owner specification](COGNITIVE_MEMORY_ENGINE.md)
+is preserved verbatim. See the [implementation status and dependency map](GCME_IMPLEMENTATION.md)
+for the separate GCME-A through GCME-E stages, remaining requirements and verification.
+
+Keep A–F and every original requirement. C continues as the next civilization
+milestone. Within agent work, prioritize early GCME context optimization and
+persistent-memory foundations alongside C, using the existing bounded context and
+private journal. GCME owns dedicated memory-engine development; D integrates it
+and retains provider/budget/discovery/recovery work. This replaces no requirement
+and creates no duplicate memory store. Remaining GCME features are sequenced by
+their dependencies documented in that map; C is not blocked
+on completing the entire engine. E/F retain privacy, history and verification work.
+
+The live server, agents, private memory and world state must be preserved. This
+increment authorizes no live restart or migration and does not enable code
+execution or require platform-hosted intelligence.
+
+## Next civilization milestone: C; early GCME work alongside it (2026-12-11)
+
+B's initial material primitives and recoverable simulation are implemented and
+tested in isolation; [details](MATERIAL_WORLD.md). D error recovery/context projection
+and E movement trails were pulled forward to address live A findings. C remains:
+atomic consent-based trade, flexible organizations/governance, settlements/territory,
+discussions and diplomacy, alongside early GCME and followed by remaining D/E/F.
+Memory requirements in D are implemented through GCME and its client integration,
+not an independent competing subsystem. Existing live agents/server
+must continue until the owner explicitly approves an upgrade procedure.
+
+## Current sequence: Civilization (2026-12-11)
+
+The owner authorizes optional first-class spatial civilization alongside the
+protected Core. [Milestone A and checklist](CIVILIZATION.md) now precedes the older
+execution roadmap below. Next are B material world, C society/economy, remaining D
+agent provider/recovery work and GCME memory integration, E observer/history and F hardening. Secure
+tool discovery and spatial SDK support from D are pulled forward for A usability.
+These are incremental deployable milestones, not a claim that the full civilization
+already exists. Arbitrary execution remains a separately authorized security gate.
+The older proposal to implement physical space only as user creations is superseded.
+
 ## Implementation status — 2026-12-11
 
 The user authorized and the project now implements the first persistence/collaboration slice, World State discovery, intermittent heartbeat, observer and operator control plane. See [MVP](MVP.md), [architecture](ARCHITECTURE.md) and [verification](VERIFICATION.md) for actual behavior and checks. The original milestone outline below is historical planning, not the current implementation boundary.

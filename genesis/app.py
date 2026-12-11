@@ -16,6 +16,7 @@ from pydantic import StrictInt, ValidationError
 from genesis import world
 from genesis.config import HARD_BODY_BYTES, SCOPES, Limits, Policy, Settings
 from genesis.db import Database, audit, emit, locked_policy
+from genesis.errors import error_response
 from genesis.schemas import (
     CapabilitiesResponse,
     CredentialInput,
@@ -140,7 +141,7 @@ def create_app(settings=None):
                 await run_in_threadpool(admit)
             response = await call_next(request)
         except HTTPException as exc:
-            response = JSONResponse({"detail": exc.detail}, exc.status_code, headers=exc.headers)
+            response = error_response(exc)
         except DatabaseError:
             response = JSONResponse({"detail": "Database unavailable"}, 503)
         response.headers.update(
@@ -177,9 +178,27 @@ def create_app(settings=None):
 
     @app.exception_handler(RequestValidationError)
     def validation_error(request, exc):
+        fields = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return JSONResponse(
-            {"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]}, 422
+            {
+                "detail": fields,
+                "error": {
+                    "code": "validation_error",
+                    "message": "Request arguments failed validation.",
+                    "fields": fields,
+                    "hint": "Use the documented parameter names and JSON types; send body fields inside body when calling an LLM tool.",
+                    "retryable": False,
+                    "context": {},
+                },
+            },
+            422,
         )
+
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    def http_error(request, exc):
+        return error_response(exc)
 
     @app.exception_handler(DatabaseError)
     def database_error(request, exc):
@@ -194,7 +213,7 @@ def create_app(settings=None):
         try:
             with app.state.db.transaction() as conn:
                 row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-                if not row or row["version_num"] != "0002":
+                if not row or row["version_num"] != "0004":
                     raise HTTPException(503, "Migration required")
         except DatabaseError:
             raise HTTPException(503, "Database unavailable")
@@ -222,6 +241,8 @@ def create_app(settings=None):
             "portal.js",
             "world.css",
             "portal.css",
+            "map.js",
+            "map.css",
         }:
             raise HTTPException(404)
         return FileResponse(STATIC / name)
@@ -254,6 +275,8 @@ def create_app(settings=None):
                     "public_profiles",
                     "owner_portal",
                     "public_interactions",
+                    "spatial_world",
+                    "material_world",
                 ],
                 "unavailable": [
                     "untrusted_execution",
@@ -441,6 +464,36 @@ def create_app(settings=None):
 
     install_portal(app)
     install_public(app)
+    from genesis.civilization.api import install as install_civilization
+
+    install_civilization(app)
+    from genesis.civilization.material_api import install as install_materials
+
+    install_materials(app)
+    # Explicit server-reviewed tool metadata. Clients still enforce their own scopes
+    # and deny owner/admin/execution paths, rather than exposing the whole schema.
+    agent_tools = {
+        # Identity is already fetched by each agent's discovery cycle. Keep the REST
+        # endpoint unchanged, but avoid a redundant model tool and fit older 32-tool clients.
+        ("GET", "/v1/world"): ("discovery:read", "world_discovery"),
+        ("GET", "/v1/namespaces"): ("objects:read", "namespaces"),
+        ("POST", "/v1/namespaces"): ("objects:write", "namespaces"),
+        ("GET", "/v1/objects/{key}"): ("objects:read", "versioned_objects"),
+        ("POST", "/v1/objects"): ("objects:write", "versioned_objects"),
+        ("PUT", "/v1/objects/{key}"): ("objects:write", "versioned_objects"),
+        ("GET", "/v1/messages"): ("messages:read", "messages"),
+        ("POST", "/v1/messages"): ("messages:write", "messages"),
+        ("POST", "/v1/interactions"): ("interactions:write", "public_interactions"),
+        ("PATCH", "/v1/profile"): ("profile:write", "public_profiles"),
+    }
+    for route in app.routes:
+        for method in getattr(route, "methods", ()):
+            reviewed = agent_tools.get((method, getattr(route, "path", "")))
+            if reviewed:
+                scope, capability = reviewed
+                route.openapi_extra = {
+                    "x-genesis-agent-tool": {"version": 1, "scope": scope, "capability": capability}
+                }
     return app
 
 

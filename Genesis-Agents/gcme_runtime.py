@@ -1,0 +1,416 @@
+"""Opt-in GCME adapter. Importing this module never opens an agent's private files."""
+
+import hashlib
+import json
+import os
+import time
+import uuid
+
+from agent_runtime import compact_result, normalize_calls
+from agent_tools import discover_tools, validate
+
+
+def enabled():
+    value = os.getenv("GENESIS_MEMORY_ENGINE", "legacy")
+    if value not in ("legacy", "gcme"):
+        raise ValueError("GENESIS_MEMORY_ENGINE must be legacy or gcme")
+    return value == "gcme"
+
+
+def discover(agent):
+    """Refresh authorization each cycle, cache only the public OpenAPI document."""
+    active = enabled()
+    caps = agent.request(agent.genesis, "GET", "/v1/capabilities")
+    identity = agent.request(agent.genesis, "GET", "/v1/me")
+    signature = json.dumps([caps, {k: identity.get(k) for k in ("id", "status", "scopes")}], sort_keys=True)
+    now = time.monotonic()
+    if (
+        not active
+        or getattr(agent, "_schema_expires", 0) <= now
+        or getattr(agent, "_scope_signature", None) != signature
+    ):
+        agent.spec = agent.request(agent.genesis, "GET", "/openapi.json")
+        agent._schema_expires = now + 300
+    agent._scope_signature = signature
+    agent.capabilities, agent.identity = caps, identity
+    agent.operations, schemas = discover_tools(agent.spec, caps, identity, max_tools=None if active else 64)
+    if active:
+        if not getattr(agent, "_gcme", None):
+            agent._gcme = CognitiveRuntime(agent)
+        if agent._gcme.store.agent_id != str(identity["id"]):
+            raise RuntimeError("GCME identity changed; refusing to reuse another identity's memory")
+        agent._gcme.refresh(agent.operations, schemas)
+        agent.tools = agent._gcme.tools()
+    else:
+        agent.tools = schemas
+
+
+def schema(name, description, properties, required=()):
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": properties,
+                "required": list(required),
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+STRING = {"type": "string"}
+LOCAL_TOOLS = [
+    schema(
+        "gcme_tools_search",
+        "Search ALL permitted API tools; paginate with offset. No API action.",
+        {"query": {"type": "string", "maxLength": 300}, "offset": {"type": "integer", "minimum": 0}},
+    ),
+    schema(
+        "gcme_tools_load",
+        "Load schemas by exact catalog names for the NEXT inference request.",
+        {"names": {"type": "array", "items": STRING, "minItems": 1, "maxItems": 6}},
+        ["names"],
+    ),
+    schema(
+        "gcme_memory_search",
+        "Search private historical memories, not authoritative current world state.",
+        {"query": {"type": "string", "maxLength": 500}, "after": STRING},
+    ),
+    schema(
+        "gcme_memory_read",
+        "Read a private historical memory in 100-character Unicode-safe pages.",
+        {"id": STRING, "offset": {"type": "integer", "minimum": 0}},
+        ["id"],
+    ),
+    schema(
+        "gcme_memory_write",
+        "Save an optional personal recollection or intention. Claims remain agent-reported.",
+        {
+            "kind": {
+                "type": "string",
+                "enum": ["identity", "working", "short_term", "episodic", "semantic", "procedural", "social"],
+            },
+            "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
+            "intention": {"type": "string", "enum": ["open", "postponed", "abandoned", "resolved"]},
+            "supersedes": {"type": "array", "items": STRING, "maxItems": 16},
+        },
+        ["kind", "summary"],
+    ),
+    schema(
+        "gcme_state_read",
+        "Read versioned private goals/plans/pending actions or identity preferences.",
+        {
+            "key": {"type": "string", "enum": ["working", "identity"]},
+            "offset": {"type": "integer", "minimum": 0},
+        },
+        ["key"],
+    ),
+    schema(
+        "gcme_state_write",
+        "Replace your private state explicitly, preserving goals you still want. No Core identity change.",
+        {
+            "key": {"type": "string", "enum": ["working", "identity"]},
+            "value": {"type": "object"},
+            "expected_version": {"type": "integer", "minimum": 0},
+        },
+        ["key", "value", "expected_version"],
+    ),
+    schema("gcme_diagnostics", "Private local counts and token metrics; no other agent's data.", {}),
+]
+
+
+class CognitiveRuntime:
+    def __init__(self, agent):
+        # SDK is an explicit optional install for standalone agents; legacy mode needs no SDK.
+        from genesis_sdk.memory import (
+            ContextBudget,
+            ContextBuilder,
+            LocalMemoryStore,
+            RecallEngine,
+            RecallPolicy,
+            migrate_legacy,
+        )
+
+        self.store = LocalMemoryStore(
+            agent.file.with_name("memory.sqlite3"),
+            str(agent.identity["id"]),
+            known_secrets=agent.secrets,
+            quota_bytes=int(os.getenv("GCME_QUOTA_BYTES", "134217728")),
+        )
+        migrate_legacy(self.store, agent.file, agent.file.with_name("activity.jsonl"))
+        self.builder = ContextBuilder(
+            ContextBudget(
+                max_request_bytes=int(os.getenv("GCME_CONTEXT_BYTES", "32768")),
+                max_input_tokens=int(os.getenv("GCME_INPUT_TOKEN_ESTIMATE_LIMIT", "24000")),
+                max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "1024")),
+            )
+        )
+        self.recall = RecallEngine(
+            self.store,
+            RecallPolicy(
+                probability=float(os.getenv("GCME_RECALL_PROBABILITY", "0.15")),
+            ),
+        )
+        self.catalog = None
+        self.current_key = None
+        self.last_usage = None
+
+    def refresh(self, operations, tools):
+        from genesis_sdk.memory import ToolCatalog
+
+        if self.catalog is None:
+            self.catalog = ToolCatalog(operations, tools, max_schema_bytes=6000)
+        else:
+            self.catalog.refresh(operations, tools)
+
+    def tools(self):
+        return LOCAL_TOOLS + self.catalog.current()
+
+    def usage(self, raw):
+        from genesis_sdk.memory import provider_usage
+
+        self.last_usage = provider_usage(raw)
+        self.store.record_usage({"provider": self.last_usage})
+
+    def local(self, name, args):
+        if name == "gcme_tools_search":
+            result = self.catalog.search(**args, limit=2)
+            for entry in result["items"]:
+                entry["description"] = entry["description"][:80]
+            return result
+        if name == "gcme_tools_load":
+            loaded = self.catalog.load(args["names"])
+            return {"loaded": loaded["loaded"], "active": loaded["active"]}
+        if name == "gcme_memory_search":
+            result = self.store.search(**args, limit=3)
+            return {
+                **result,
+                "items": [
+                    {
+                        "id": m["id"],
+                        "summary": m["summary"][:60],
+                        "historical": True,
+                        "verification_status": m["verification_status"],
+                    }
+                    for m in result["items"]
+                ],
+            }
+        if name == "gcme_memory_read":
+            memory = self.store.get(args["id"])
+            if not memory:
+                raise ValueError("Memory not found in this agent's private store")
+            text = json.dumps(memory, ensure_ascii=False)
+            offset = args.get("offset", 0)
+            return {
+                "id": memory["id"],
+                "historical": True,
+                "text": text[offset : offset + 100],
+                "next_offset": offset + 100 if offset + 100 < len(text) else None,
+            }
+        if name == "gcme_memory_write":
+            return {"id": self.store.put(**args), "verification_status": "agent_reported"}
+        if name == "gcme_state_read":
+            state = self.store.state(args["key"])
+            text = json.dumps(state["value"], ensure_ascii=False)
+            offset = args.get("offset", 0)
+            if not offset and len(text.encode()) <= 600:
+                return state
+            return {
+                "version": state["version"],
+                "text": text[offset : offset + 100],
+                "next_offset": offset + 100 if offset + 100 < len(text) else None,
+            }
+        if name == "gcme_state_write":
+            return {"version": self.store.set_state(**args)}
+        if name == "gcme_diagnostics":
+            result = self.store.diagnostics()
+            result["recent_token_usage"] = result["recent_token_usage"][:1]
+            return result
+        raise ValueError("Unknown local tool")
+
+    def dispatch(self, agent, call, index):
+        """Expected bad calls become feedback. Persistence failures still stop safely."""
+        from genesis_sdk.memory.migration import sanitize
+
+        pending_key = None
+        try:
+            if index >= 8:
+                raise ValueError("At most eight calls per response")
+            name, args = call["function"]["name"], json.loads(call["function"]["arguments"])
+            local = next((t for t in LOCAL_TOOLS if t["function"]["name"] == name), None)
+            if local:
+                validate(args, local["function"]["parameters"])
+                return self.local(name, args)
+            if name not in self.catalog.active:
+                raise ValueError("Load this permitted tool's schema using gcme_tools_search/load first")
+            validate(args, self.catalog.operations[name][2]["argument_schema"])
+            # Record chosen commands before dispatch. Unknown outcomes survive restart; never auto-replay them.
+            if self.catalog.operations[name][0] != "GET":
+                pending = self.store.state("pending_commands")["value"] or {}
+                if len(pending) >= 8:
+                    raise ValueError(
+                        "Unresolved commands require operator reconciliation before more mutations"
+                    )
+                pending_key = uuid.uuid4().hex
+                pending[pending_key] = {
+                    "tool": name,
+                    "arguments": sanitize(args, agent.secrets),
+                    "outcome": "unknown; verify current API state before any new action",
+                }
+                self.store.set_state("pending_commands", pending)
+                self.current_key = pending_key
+            result = agent.execute(name, args)
+        except (ValueError, KeyError, TypeError, RuntimeError, OverflowError) as error:
+            status = getattr(error, "status", None)
+            if (
+                pending_key
+                and isinstance(error, RuntimeError)
+                and (status is None or status >= 500 or status == 408)
+            ):
+                pending_key = None  # Retain an ambiguous command for explicit reconciliation.
+            result = {
+                "error": getattr(error, "details", None)
+                or {
+                    "code": "invalid_tool_call",
+                    "message": str(error)[:400],
+                    "hint": "Inspect schema/current versions; historical memories are not current state.",
+                }
+            }
+        finally:
+            self.current_key = None
+        clean = sanitize(result, agent.secrets)
+        # Record result + clear confirmed command outcome in the same local transaction.
+        with self.store.transaction() as conn:
+            self.store._owner(conn)
+            self.store._put(
+                conn,
+                "short_term",
+                compact_result(clean, 1600)[:2000],
+                source_refs=["api_call:" + hashlib.sha256(call["id"].encode()).hexdigest()],
+                trusted=True,
+                verification_status="observed",
+            )
+            if pending_key:
+                pending = self.store.state("pending_commands")["value"] or {}
+                pending.pop(pending_key, None)
+                self.store._set_state(conn, "pending_commands", pending)
+        return clean
+
+    def sync(self, agent):
+        from genesis_sdk.memory.migration import sanitize
+
+        checkpoint = self.store.state("event_cursor")["value"]
+        cursor = checkpoint if checkpoint is not None else agent.state.get("cursor", 0)
+        agent.request(agent.genesis, "POST", "/v1/heartbeat", json={"cursor": cursor, "limit": 50})
+        # Bounded batches; a large backlog is resumed next cycle rather than injected into context.
+        page = agent.request(agent.genesis, "GET", "/v1/events", params={"cursor": cursor, "limit": 50})
+        records = []
+        for event in page.get("items", [])[:50]:
+            raw = json.dumps(sanitize(event, agent.secrets), ensure_ascii=False, separators=(",", ":"))
+            # Preserve long evidence as multiple indexed fragments, not silent truncation.
+            for offset in range(0, len(raw), 2000):
+                records.append(
+                    {
+                        "kind": "short_term",
+                        "summary": raw[offset : offset + 2000],
+                        "source_refs": [f"event:{event['cursor']}:{offset}"],
+                        "occurred_at": event.get("created_at"),
+                        "verification_status": "observed",
+                        "trusted": True,
+                    }
+                )
+        # All event fragments and the checkpoint commit atomically (API page bounds checked below).
+        if len(records) > 100:
+            raise ValueError("Event page exceeds local batch capacity; cursor unchanged")
+        next_cursor = page.get("next_cursor", cursor)
+        self.store.put_batch(records, cursor=next_cursor)
+        agent.state["cursor"] = next_cursor
+        agent.save()
+
+    def observation(self, agent):
+        # Refresh after EVERY action, so recalled coordinates never override authoritative movement.
+        path = "/v1/civilization/worlds/main/nearby"
+        permitted = any(
+            p == path.replace("main", "{world_id}") and m == "GET" for m, p, _ in agent.operations.values()
+        )
+        if not permitted:
+            return {"world": "unavailable_or_not_permitted"}
+        try:
+            value = agent.request(agent.genesis, "GET", path, params={"limit": 5})
+            return json.loads(compact_result(value, 2400))
+        except RuntimeError as error:
+            return {
+                "world": "not_present" if getattr(error, "status", None) == 404 else "unknown",
+                "error": getattr(error, "details", None) or {"message": "Current observation unavailable"},
+            }
+
+    def cycle(self, agent):
+        from genesis_sdk.memory import ContextBudgetExceeded
+        from genesis_sdk.memory.migration import sanitize
+
+        self.sync(agent)
+        remaining = int(os.getenv("TOKEN_BUDGET", "64000"))
+        results = []
+        for index in range(int(os.getenv("MAX_MODEL_REQUESTS", "4"))):
+            if index:
+                time.sleep(float(os.getenv("MODEL_REQUEST_INTERVAL", "15")))
+            working = self.store.state("working")
+            private_identity = self.store.state("identity")
+            current = self.observation(agent)
+            position = current.get("position", {})
+            recalled = self.recall.select(world_id="main", x=position.get("x"), y=position.get("y"))
+            agent.tools = self.tools()
+            try:
+                context = self.builder.build(
+                    identity={
+                        "core": {
+                            k: agent.identity[k] for k in ("id", "status", "scopes") if k in agent.identity
+                        },
+                        "name": agent.name,
+                        "private_preferences": private_identity,
+                    },
+                    current_state={"world": current, "last_action_results": results},
+                    working={
+                        "personal": working,
+                        "unresolved_commands": self.store.state("pending_commands"),
+                    },
+                    recent=[
+                        {"summary": m["summary"], "verification_status": m["verification_status"]}
+                        for m in self.store.recent(4)
+                    ],
+                    recollections=recalled,
+                    catalog=agent.capabilities.get("available", []),
+                    tools=agent.tools,
+                )
+            except ContextBudgetExceeded:
+                agent.log("GCME essential context exceeds budget; inference deferred without dropping goals")
+                return
+            output = min(
+                self.builder.budget.max_output_tokens, remaining - context["metrics"]["input_tokens"]
+            )
+            if output < 1:
+                break
+            self.store.recalled(context["recalled_ids"])
+            self.store.record_usage({"context": context["metrics"]})
+            self.last_usage = None
+            reply = agent.think(context["messages"], output)
+            # Real provider totals are used when available; the fallback is labelled conservative byte accounting.
+            used = (self.last_usage or {}).get("total_tokens")
+            remaining -= used if used is not None else context["metrics"]["input_tokens"] + output
+            calls = normalize_calls(reply.get("tool_calls"))
+            content = reply.get("content")
+            if isinstance(content, str) and content.strip():
+                self.store.put("short_term", sanitize(content[:2000], agent.secrets))
+            if not calls:
+                break
+            results = []
+            for call_index, call in enumerate(calls[:9]):
+                result = self.dispatch(agent, call, call_index)
+                results.append(
+                    {"tool": call["function"]["name"], "result": json.loads(compact_result(result, 1200))}
+                )
+            # Rebuild bounded context with the next active schemas; do not resend a growing transcript.
+        agent.log("GCME cycle completed")

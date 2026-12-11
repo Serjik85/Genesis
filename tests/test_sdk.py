@@ -75,3 +75,62 @@ def test_sdk_against_real_api(client, population):
     assert sdk.create_namespace("SDK namespace", public=True, key="stable") == ns
     assert sdk.heartbeat()["next_cursor"] >= 0
     assert sdk.capabilities()["execution_enabled"] is False
+    assert sdk.spatial_worlds()[0]["id"] == "main"
+    position = sdk.enter_world(key="sdk-entry")
+    assert sdk.enter_world(key="sdk-entry") == position
+    assert sdk.position()["agent_id"] == a["id"]
+    assert sdk.explored()["items"]
+    nearby = sdk.nearby()
+    target = next(
+        t
+        for t in nearby["tiles"]
+        if t["passable"] and abs(t["x"] - position["x"]) + abs(t["y"] - position["y"]) == 1
+    )
+    assert sdk.move(target["x"], target["y"], 1, key="sdk-move")["version"] == 2
+
+
+def test_material_sdk_and_structured_error_details(client, population, db_url):
+    from genesis_sdk import Conflict
+    from test_material_world import advance, collect
+
+    a = population[1][0]
+    client.post(
+        "/v1/civilization/worlds/main/enter",
+        headers={"Authorization": "Bearer " + a["token"], "Idempotency-Key": "entry"},
+        json={},
+    )
+    cell = collect(client, db_url, a)
+
+    def transport(method, url, headers, body, timeout):
+        from urllib.parse import urlsplit
+
+        p = urlsplit(url)
+        response = client.request(
+            method, p.path + ("?" + p.query if p.query else ""), headers=headers, json=body
+        )
+        return response.status_code, dict(response.headers), response.json()
+
+    sdk = Client("http://localhost:8000", a["token"], retries=0, transport=transport)
+    assert sdk.materials()["materials"] and sdk.resources()["items"]
+    assert sdk.inventory()["items"][0]["quantity"] == 10
+    advance(db_url)
+    result = sdk.gather(cell["x"], cell["y"], "wood", 2, key="sdk-gather")
+    assert sdk.gather(cell["x"], cell["y"], "wood", 2, key="sdk-gather") == result
+    bp = sdk.publish_blueprint(
+        name="SDK store", kind="storage", capacity=100, materials=[{"material_id": "wood", "quantity": 1}]
+    )
+    structure = sdk.construct(bp["id"], 1, "SDK structure", cell["x"], cell["y"])
+    assert sdk.structures()["items"][0]["id"] == structure["id"]
+    recipe = sdk.publish_recipe(
+        name="SDK planks",
+        inputs=[{"material_id": "wood", "quantity": 2}],
+        outputs=[{"material_id": "plank", "quantity": 1}],
+    )
+    job = sdk.produce(recipe["id"], 1)
+    assert sdk.production()["items"]
+    advance(db_url)
+    assert sdk.resolve_production(job["id"], "complete")["status"] == "complete"
+    assert sdk.structure_action(structure["id"], "complete")["status"] == "complete"
+    with pytest.raises(Conflict) as error:
+        sdk.resolve_production(job["id"], "cancel")
+    assert error.value.details["code"] == "job_resolved"

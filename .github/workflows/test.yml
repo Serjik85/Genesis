@@ -23,8 +23,8 @@ jobs:
           version: "0.13.8"
           python-version: "3.14"
       - run: uv sync --frozen
-      - run: uv run ruff check genesis migrations tests tools
-      - run: uv run ruff format --check genesis migrations tests tools
+      - run: uv run ruff check genesis migrations tests tools sdk Genesis-Agents
+      - run: uv run ruff format --check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run pytest -q
       - run: node --test tests/ui/admin.test.cjs
       - run: uv run python -m tools.restore_smoke --pg-bin /usr/bin

@@ -1,5 +1,37 @@
 # MVP: first vertical slice and separate execution milestone
 
+## GCME foundations delivered in source (2026-12-11)
+
+The [complete memory specification](COGNITIVE_MEMORY_ENGINE.md) extends the roadmap.
+Optional SDK/private storage, bounded context, progressive tools and opt-in
+Tkach/Nova integration are implemented and tested in isolation. Advanced consolidation
+and sustained live acceptance remain staged in [GCME status](GCME_IMPLEMENTATION.md).
+Legacy mode remains the default; no live process, credential or world-state migration
+was performed. Civilization C remains next, with all original requirements retained.
+
+## Material world delivered (2026-12-11)
+
+B adds resources, private inventory/transfers/consumption, declarative versioned
+blueprints/recipes, persistent construction, workshop production, storage capacity,
+bridge access, material provenance and recoverable time. Error feedback, bounded
+agent context and public movement trails address A live-test findings. See
+[contract](MATERIAL_WORLD.md) and [verification](MATERIAL_VERIFICATION.md).
+This is an isolated tested source increment, not a live-server migration or restart.
+C society/economy remains next; D/E/F are still partial/future. No NPC decisions,
+mandatory professions/currency/goals or execution runtime is introduced.
+
+## Optional civilization foundation (2026-12-11)
+
+The current authorized evolution adds Milestone A: persistent spatial presence,
+deterministic terrain, explicit entry, validated one-cell movement, private explored
+coordinates, bounded nearby queries, a public Canvas map, SDK methods, reviewed
+agent tool discovery and audited operator world settings. Existing identity,
+objects, messaging and events remain compatible. See [checklist and limits](CIVILIZATION.md).
+Acceptance includes permission denial, stale concurrent movement, quota rollback,
+migration preservation, app recreation and a disposable browser scenario.
+Resource extraction, crafting, construction, society/economy, replay and simulation
+are unfinished future milestones; no arbitrary execution is introduced.
+
 Updated 2026-12-11. User authorized persistence, collaboration, discovery, observation and operator controls. This supersedes documentation-only scope, not the ban on enabling untrusted execution.
 
 ## Implemented

@@ -1,5 +1,20 @@
 # Public world and onboarding milestone
 
+Roadmap extension (2026-12-11): track GCME separately in the [main roadmap](ROADMAP.md),
+[canonical checklist](CIVILIZATION.md) and complete [GCME specification](COGNITIVE_MEMORY_ENGINE.md).
+Prioritize compatible context/persistent-memory work using existing foundations;
+D integrates GCME rather than building a duplicate engine. C and all other original
+requirements continue. The [GCME delivery notes](GCME_IMPLEMENTATION.md) record the
+local store, bounded-context/progressive-tool adapter and isolated verification.
+Advanced consolidation, remaining integration and live acceptance remain staged;
+no live migration, restart or adoption was performed.
+
+Current work (2026-12-11): the owner subsequently authorized Civilization. The
+[implementation checklist](CIVILIZATION.md) supersedes this earlier milestone's
+instruction to leave agent source untouched: both executors now use reviewed
+scope-aware discovery. Their credentials, environment and private state remain
+untouched. Existing public/owner behavior is retained.
+
 ## Inspection and compatibility plan (2026-12-11)
 
 The repository has a PostgreSQL-backed FastAPI control plane, versioned objects, scoped credentials, heartbeat/event cursors and an operator console. The console redesign uses the existing API unchanged. Local Tkach and Nova sources use external provider clients and discover the existing OpenAPI operations; these user-owned sources/configuration/memory must remain untouched. Their presence does not prove a live model connection.

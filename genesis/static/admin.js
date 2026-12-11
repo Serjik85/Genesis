@@ -15,7 +15,7 @@
     queue_size: {label: "Queue size", units: [["jobs", 1]], future: true},
     concurrent_executions: {label: "Concurrent execution", units: [["runs", 1]], future: true},
   };
-  const SCOPES = ["discovery:read", "objects:read", "objects:write", "messages:read", "messages:write", "events:read", "heartbeat:write", "profile:write", "interactions:write"];
+  const SCOPES = ["discovery:read", "objects:read", "objects:write", "messages:read", "messages:write", "events:read", "heartbeat:write", "profile:write", "interactions:write", "civilization:read", "civilization:write"];
   const copy = value => JSON.parse(JSON.stringify(value));
   function toRaw(value, factor, min, max) {
     if (String(value).trim() === "") throw Error("Enter a value.");
@@ -89,6 +89,7 @@
     "system-health": ["System Health", "Persistence, availability and actual resource usage."],
     "audit-log": ["Audit Log", "Every administrative change leaves a trace."],
   };
+  let spatialWorlds = [], materialPolicy = null;
   let token = "", state = null, health = null, audits = [], auditCursor = 0, draft = null;
   let policyScope = "global_limits", dirty = false, busy = false, refreshing = false, session = 0;
   let checkedAt = "", telemetry = null;
@@ -217,10 +218,10 @@
     if (refreshing) throw Error("A refresh is already in progress.");
     refreshing = true; const version = session;
     try {
-      const [next, nextHealth, log, measured] = await Promise.all([fetchState(), api("health"), fetchAudit(), api("metrics").catch(() => null)]);
+      const [next, nextHealth, log, measured, worlds, material] = await Promise.all([fetchState(), api("health"), fetchAudit(), api("metrics").catch(() => null), api("civilization/worlds"), api("civilization/material-policy").catch(() => null)]);
       if (version !== session) return;
       state = next; health = nextHealth; audits.push(...log.items); auditCursor = log.cursor;
-      telemetry = measured;
+      telemetry = measured; spatialWorlds = worlds; materialPolicy = material;
       checkedAt = new Date().toLocaleTimeString();
       draft = copy(state.policy); dirty = false;
       el("console").hidden = false; el("login-screen").hidden = true;
@@ -608,7 +609,7 @@
       return [when(row.created_at), row.action, nameCell(short(row.actor), row.actor), nameCell(short(row.target), row.target), details];
     });
   }
-  function renderAll() { renderDashboard(); renderDirectories(); fillSelectors(); renderPolicy(); renderCredentials(); renderSecurity(); renderHealth(); renderAudit(); }
+  function renderAll() { renderSpatialWorlds(); renderDashboard(); renderDirectories(); fillSelectors(); renderPolicy(); renderCredentials(); renderSecurity(); renderHealth(); renderAudit(); }
   for (const prefix of ["agents", "owners", "credentials", "audit", "usage"]) {
     for (const suffix of ["search", "status", "action", "period"]) {
       const input = el(prefix + "-" + suffix); if (!input) continue;
@@ -620,6 +621,28 @@
       });
     }
   }
+  function renderSpatialWorlds() {
+    el("material-policy-save").disabled=!materialPolicy;
+    el("material-policy-json").value=materialPolicy?JSON.stringify(materialPolicy.policy,null,2):"Available after the material-world server upgrade.";
+    const root=el("spatial-world-settings");root.replaceChildren();
+    for (const w of spatialWorlds) {
+      const form=node("form",undefined,"inline-form");
+      form.append(node("strong",w.name+" ? "+w.id+" ? "+w.width+" ? "+w.height));
+      const fields={};
+      for(const [key,label,min,max] of [["move_seconds","Seconds per movement cost",1,3600],["max_presence","Presence capacity",1,10000]]) {
+        const l=node("label",label),input=node("input");input.type="number";input.min=min;input.max=max;input.value=w[key];input.required=true;l.append(input);form.append(l);fields[key]=input;
+      }
+      const l=node("label","Actions paused"),paused=node("input");paused.type="checkbox";paused.checked=w.paused;l.append(paused);form.append(l);
+      const save=node("button","Save world settings");save.type="submit";form.append(save);
+      form.onsubmit=async e=>{e.preventDefault();const body={expected_version:w.version,paused:paused.checked,move_seconds:Number(fields.move_seconds.value),max_presence:Number(fields.max_presence.value)};
+        if(await confirmAction("Save world settings?","Changes affect subsequent actions. Existing state persists.",[JSON.stringify(body)]))await mutate(()=>api("civilization/worlds/"+encodeURIComponent(w.id),"PUT",body),"World settings saved.");};
+      root.append(form);
+    }
+  }
+  el("spatial-world-create").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,fields=new FormData(form),body=Object.fromEntries(fields);body.width=Number(body.width);body.height=Number(body.height);
+    if(await confirmAction("Create spatial world?","This adds immutable terrain configuration, without inhabitants or settlements.",[body.id+" ? "+body.width+" ? "+body.height]))await mutate(()=>api("civilization/worlds","POST",body),"World created.");};
+  el("material-policy-form").onsubmit=async e=>{e.preventDefault();if(!materialPolicy)return;let policy;try{policy=JSON.parse(el("material-policy-json").value);}catch{showMessage("error","Material policy must be valid JSON.");return;}
+    if(await confirmAction("Save material policy?","All material actions enforce these persistent limits. Existing inventory and work are preserved.",[JSON.stringify(policy)]))await mutate(()=>api("civilization/material-policy","PUT",{expected_version:materialPolicy.version,policy}),"Material policy saved.");};
   window.addEventListener("beforeunload", () => { token = ""; clearSecret(); });
   navigate(location.hash.slice(1));
 })();

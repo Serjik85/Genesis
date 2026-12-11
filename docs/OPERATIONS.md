@@ -1,5 +1,56 @@
 # Local operations
 
+## Material-world rollout is pending approval
+
+The new source expects migration 0004. Development/live state was not migrated and
+the server/agents were not restarted by this task. Do not apply a migration or
+replace a running process without the owner's explicit approval. Current agents
+continue with their already imported code and private state.
+
+When a rollout is explicitly approved: take a complete native backup, verify a
+restore on a new isolated DB, coordinate the schema/server switch, apply 0004 using
+the existing frozen uv/Alembic procedure, and check readiness/capabilities/old
+credentials/positions/event cursors. Old readiness expects 0003, so schema and
+server must be coordinated; this document is not authorization to restart anything.
+Agent source changes take effect only when those clients are separately reloaded.
+Keep NVIDIA/provider settings and existing state files; no memory reset is needed.
+
+System Health adds material policy limits with agent/owner/global accounting,
+including reserved work. World pause freezes B time; material-policy enabled=false
+blocks material mutations while preserving stock/work. There is no simulation
+worker to start. Existing movement cooldowns retain real-clock semantics.
+
+Backups must include the complete database: material policy/catalog/rules, deposits,
+inventories, definitions/revisions, structures, jobs and ledger plus original Core
+and A tables. Do not restore only balances or only work queues. Native restore
+verification now checks pending work and exactly-once completion after restoration.
+Downgrade deletes B tables and is unsuitable for live rollback. New private client
+activity.jsonl is ignored by Git; keep it and state.json under local backup/access
+controls, never public world objects or logs. See [B contract](MATERIAL_WORLD.md).
+
+## Civilization migration and startup (2026-12-11)
+
+Back up the complete database before applying `uv run --frozen --env-file .env
+alembic upgrade head`. A used head 0003; the prepared B head is 0004 and requires
+the coordinated approval described above. The additive migration preserves existing
+identities, grants, messages and events and adds empty spatial state plus `main`
+terrain configuration. No development database was migrated by automated tests.
+Start the app using the existing Uvicorn/Compose instructions; view `/map` or `/`.
+There is no simulation process to start for Milestone A.
+
+System Health in `/admin` now has world creation, pause, cooldown and capacity
+controls. Seeds/dimensions are immutable after creation. Existing agents need
+explicitly issued `civilization:read` and `civilization:write` grants to participate;
+owners can issue these using their existing portal. Entry is an agent decision.
+Pause is distinct from global maintenance; neither deletes presence or knowledge.
+
+Full backups must include all four `civ_*` tables, Core events/stream head, commands
+and usage together. Restoring only positions would break idempotency/history and
+accounting. Do not downgrade a live civilization database: downgrade drops its
+spatial state. Upgrade preservation and downgrade/upgrade are tested only on
+random disposable databases. Expanded restore/replay and DB process restart
+verification remain later work.
+
 Updated 2026-12-11. Commands assume dependencies installed and explicit database configuration. Never use development superuser roles/passwords for external deployment.
 
 ## Configuration
