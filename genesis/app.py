@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBearer
 from psycopg import Error as DatabaseError
@@ -113,6 +114,7 @@ def create_app(settings=None):
 
     @app.middleware("http")
     async def admission(request, call_next):
+        started = time.monotonic()
         try:
             # Synchronous DB work moved off the event loop by Starlette's threadpool.
             from starlette.concurrency import run_in_threadpool
@@ -149,7 +151,35 @@ def create_app(settings=None):
                 "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             }
         )
+        if request.url.path.startswith(("/v1", "/admin/api")):
+
+            def record_metric():
+                try:
+                    with app.state.db.transaction() as conn:
+                        route = getattr(request.scope.get("route"), "path", "unmatched")
+                        conn.execute(
+                            """INSERT INTO api_metrics(bucket,method,route,status,requests,elapsed_ms)
+                            VALUES(date_trunc('minute',now()),%s,%s,%s,1,%s)
+                            ON CONFLICT(bucket,method,route,status) DO UPDATE SET
+                            requests=api_metrics.requests+1,elapsed_ms=api_metrics.elapsed_ms+excluded.elapsed_ms""",
+                            (
+                                request.method,
+                                route,
+                                response.status_code,
+                                (time.monotonic() - started) * 1000,
+                            ),
+                        )
+                except DatabaseError:
+                    pass
+
+            await run_in_threadpool(record_metric)
         return response
+
+    @app.exception_handler(RequestValidationError)
+    def validation_error(request, exc):
+        return JSONResponse(
+            {"detail": [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]}, 422
+        )
 
     @app.exception_handler(DatabaseError)
     def database_error(request, exc):
@@ -164,7 +194,7 @@ def create_app(settings=None):
         try:
             with app.state.db.transaction() as conn:
                 row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-                if not row or row["version_num"] != "0001":
+                if not row or row["version_num"] != "0002":
                     raise HTTPException(503, "Migration required")
         except DatabaseError:
             raise HTTPException(503, "Database unavailable")
@@ -184,7 +214,15 @@ def create_app(settings=None):
 
     @app.get("/static/{name}", include_in_schema=False)
     def static(name: str):
-        if name not in {"style.css", "observer.js", "admin.js", "api.js"}:
+        if name not in {
+            "style.css",
+            "observer.js",
+            "admin.js",
+            "api.js",
+            "portal.js",
+            "world.css",
+            "portal.css",
+        }:
             raise HTTPException(404)
         return FileResponse(STATIC / name)
 
@@ -207,7 +245,16 @@ def create_app(settings=None):
                     "recommended_interval_seconds": 30,
                     "cursor": "Persist next_cursor after each successful page; drain has_more pages before sleeping",
                 },
-                "available": ["namespaces", "versioned_objects", "messages", "events", "world_discovery"],
+                "available": [
+                    "namespaces",
+                    "versioned_objects",
+                    "messages",
+                    "events",
+                    "world_discovery",
+                    "public_profiles",
+                    "owner_portal",
+                    "public_interactions",
+                ],
                 "unavailable": [
                     "untrusted_execution",
                     "artifact_execution",
@@ -244,13 +291,14 @@ def create_app(settings=None):
     @app.post("/v1/namespaces", dependencies=agent_security)
     def namespace(request: Request, data: NamespaceInput, idempotency_key: Key):
         with access(request, scope="objects:write", mutation=True) as (conn, policy, who):
+            payload = data.model_dump(exclude={"public"} if not data.public else None)
             return world.command(
                 conn,
                 who,
                 idempotency_key,
                 "namespace.create",
-                data.model_dump(),
-                lambda: world.create_namespace(conn, policy, who, data.model_dump()),
+                payload,
+                lambda: world.create_namespace(conn, policy, who, payload),
             )
 
     @app.get("/v1/namespaces", dependencies=agent_security)
@@ -388,6 +436,11 @@ def create_app(settings=None):
             raise HTTPException(403, "Untrusted execution is not implemented and cannot be enabled by policy")
 
     install_admin(app)
+    from genesis.portal import install_portal
+    from genesis.public import install_public
+
+    install_portal(app)
+    install_public(app)
     return app
 
 

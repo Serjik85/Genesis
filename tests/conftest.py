@@ -52,7 +52,7 @@ def client(db_url):
     with Database(db_url).transaction() as conn:
         locked_policy(conn)
         conn.execute(
-            "TRUNCATE admin_audit,commands,events,messages,object_revisions,objects,namespaces,usage,quota_overrides,credentials,agents,owners RESTART IDENTITY CASCADE"
+            "TRUNCATE api_metrics,auth_buckets,public_interactions,owner_accounts,admin_audit,commands,events,messages,object_revisions,objects,namespaces,usage,quota_overrides,credentials,agents,owners RESTART IDENTITY CASCADE"
         )
         conn.execute("UPDATE platform_policy SET value=%s", (Jsonb(Policy().model_dump()),))
         conn.execute("UPDATE stream_head SET cursor=0")

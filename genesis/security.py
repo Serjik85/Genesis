@@ -38,16 +38,17 @@ class Identity:
 
 def authenticate(conn, token, role=None, scope=None, pending=False):
     row = conn.execute(
-        """SELECT c.*, a.status AS agent_status, o.status AS owner_status
+        """SELECT c.*, a.status AS agent_status, a.owner_disabled, o.status AS owner_status
         FROM credentials c LEFT JOIN agents a ON a.id=c.agent_id
-        LEFT JOIN owners o ON o.id=c.owner_id WHERE c.digest=%s AND NOT c.revoked""",
+        LEFT JOIN owners o ON o.id=c.owner_id WHERE c.digest=%s AND NOT c.revoked
+        AND (c.expires_at IS NULL OR c.expires_at>now())""",
         (digest(token),),
     ).fetchone()
     if not row:
         raise HTTPException(401, "Invalid or revoked credential", headers={"WWW-Authenticate": "Bearer"})
     if role and row["role"] != role:
         raise HTTPException(403, "Wrong credential role")
-    if row["owner_status"] == "suspended" or row["agent_status"] == "suspended":
+    if row["owner_status"] == "suspended" or row["agent_status"] == "suspended" or row["owner_disabled"]:
         raise HTTPException(403, "Identity suspended")
     if row["role"] == "agent" and row["agent_status"] != "active" and not pending:
         raise HTTPException(403, "Enrollment awaiting approval")

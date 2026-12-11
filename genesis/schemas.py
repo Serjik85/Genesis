@@ -33,12 +33,14 @@ class CredentialInput(Input):
             "messages:write",
             "events:read",
             "heartbeat:write",
+            "profile:write",
+            "interactions:write",
         ]
-    ] = Field(default_factory=lambda: sorted(SCOPES), max_length=7)
+    ] = Field(default_factory=lambda: sorted(SCOPES), max_length=9)
 
 
 class NamespaceInput(OwnerInput):
-    pass
+    public: bool = False
 
 
 class ObjectInput(OwnerInput):

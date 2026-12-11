@@ -10,3 +10,13 @@ __pycache__/
 .vscode/
 *.dump
 *.backup
+agent-state.json
+agent-state.tmp
+**/.idea/
+**/*.egg-info/
+sdk/build/
+sdk/dist/
+Genesis-Agents/**/state.json
+Genesis-Agents/**/state*.json
+Genesis-Agents/**/state.tmp
+Genesis-Agents/**/discovery*.json

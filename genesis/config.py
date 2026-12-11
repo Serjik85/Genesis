@@ -15,6 +15,8 @@ SCOPES = frozenset(
         "messages:write",
         "events:read",
         "heartbeat:write",
+        "profile:write",
+        "interactions:write",
     }
 )
 
@@ -46,6 +48,7 @@ class Policy(BaseModel):
     approval_required: bool = True
     maintenance: bool = False
     emergency_execution_stop: bool = True
+    owner_registration_open: bool = False
 
 
 @dataclass(frozen=True)

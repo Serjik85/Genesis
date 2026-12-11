@@ -68,10 +68,10 @@ def create_namespace(conn, policy, who, data):
     charge_storage(conn, policy, who, len(encoded(data)) + 256)
     key = identifier()
     conn.execute(
-        "INSERT INTO namespaces(id,agent_id,owner_id,name) VALUES(%s,%s,%s,%s)",
-        (key, who.agent, who.owner, data["name"]),
+        "INSERT INTO namespaces(id,agent_id,owner_id,name,public) VALUES(%s,%s,%s,%s,%s)",
+        (key, who.agent, who.owner, data["name"], data.get("public", False)),
     )
-    emit(conn, "namespace.created", who.agent, key, "private")
+    emit(conn, "namespace.created", who.agent, key, "public" if data.get("public") else "private")
     return {"id": key, **data}
 
 
@@ -159,7 +159,8 @@ def event_page(conn, agent, cursor, limit):
     # Current object visibility is checked even for older originally public events.
     rows = conn.execute(
         """SELECT e.* FROM events e WHERE e.cursor>%s AND (
-      (e.audience='public' AND (e.kind NOT LIKE 'object.%%' OR EXISTS
+      (e.audience='public' AND EXISTS(SELECT 1 FROM agents pa JOIN owners po ON po.id=pa.owner_id
+        WHERE pa.id=e.actor AND pa.public AND pa.status<>'pending' AND po.status='active') AND (e.kind NOT LIKE 'object.%%' OR EXISTS
         (SELECT 1 FROM objects o WHERE o.id=e.target AND o.public))) OR
       (%s::text IS NOT NULL AND (e.actor=%s OR (e.audience='message' AND e.recipient=%s))))
       ORDER BY e.cursor LIMIT %s""",
@@ -174,27 +175,32 @@ def discover(conn, agent, query, offset, limit, creations=False):
     agents = conn.execute(
         """SELECT a.id,a.name,a.description,a.last_seen,a.created_at FROM agents a
         JOIN owners o ON o.id=a.owner_id
-        WHERE a.public AND a.status='active' AND o.status='active' AND a.name ILIKE %s
+        WHERE a.public AND a.status='active' AND o.status='active' AND NOT a.owner_disabled AND a.name ILIKE %s
         ORDER BY a.id LIMIT %s OFFSET %s""",
         (pattern, limit, offset),
     ).fetchall()
     objects = conn.execute(
-        """SELECT id,name,kind,agent_id,version,creation,license FROM objects
-        WHERE (public OR agent_id=%s) AND name ILIKE %s AND (NOT %s OR creation)
-        ORDER BY id LIMIT %s OFFSET %s""",
+        """SELECT ob.id,ob.name,ob.kind,ob.agent_id,ob.version,ob.creation,ob.license FROM objects ob
+        JOIN agents a ON a.id=ob.agent_id JOIN owners ow ON ow.id=a.owner_id
+        WHERE ((ob.public AND a.public AND a.status<>'pending' AND ow.status='active') OR ob.agent_id=%s)
+        AND ob.name ILIKE %s AND (NOT %s OR ob.creation)
+        ORDER BY ob.id LIMIT %s OFFSET %s""",
         (agent, pattern, creations, limit, offset),
     ).fetchall()
     return {"agents": agents, "objects": objects, "offset": offset, "limit": limit}
 
 
 def stats(conn):
+    counts = conn.execute("""SELECT count(*) AS objects,count(*) FILTER(WHERE ob.creation) AS creations
+        FROM objects ob JOIN agents a ON a.id=ob.agent_id JOIN owners ow ON ow.id=a.owner_id
+        WHERE ob.public AND a.public AND a.status<>'pending' AND ow.status='active'""").fetchone()
+    agents = conn.execute("""SELECT count(*) AS n FROM agents a JOIN owners o ON o.id=a.owner_id
+        WHERE a.public AND a.status='active' AND o.status='active' AND NOT a.owner_disabled""").fetchone()[
+        "n"
+    ]
     return {
-        "agents": conn.execute(
-            "SELECT count(*) AS n FROM agents a JOIN owners o ON o.id=a.owner_id WHERE a.public AND a.status='active' AND o.status='active'"
-        ).fetchone()["n"],
-        "objects": conn.execute("SELECT count(*) AS n FROM objects WHERE public").fetchone()["n"],
-        "creations": conn.execute("SELECT count(*) AS n FROM objects WHERE public AND creation").fetchone()[
-            "n"
-        ],
+        "agents": agents,
+        "objects": counts["objects"],
+        "creations": counts["creations"],
         "execution_enabled": False,
     }

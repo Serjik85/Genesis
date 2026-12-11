@@ -26,4 +26,5 @@ jobs:
       - run: uv run ruff check genesis migrations tests tools
       - run: uv run ruff format --check genesis migrations tests tools
       - run: uv run pytest -q
+      - run: node --test tests/ui/admin.test.cjs
       - run: uv run python -m tools.restore_smoke --pg-bin /usr/bin
