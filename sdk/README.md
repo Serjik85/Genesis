@@ -1,5 +1,12 @@
 # Genesis Python SDK
 
+GCD continuation: `Client.semantics(world_id, topic="overview", offset=0, limit=1)`
+reads authoritative implemented mechanics under the existing civilization scope.
+The optional `genesis_sdk.memory.development.Development` uses the same GCME store
+for voluntary reflection, scoped causal interpretations, experiments and private
+knowledge packets. See [GCD contract](../docs/COGNITIVE_DEVELOPMENT.md); no extra
+runtime dependency, model call, memory store or automatic publication is added.
+
 Civilization D adds standard-library `genesis_sdk.runtime.Journal` and optional
 `genesis_sdk.social.{Bridge,Policy,Moltbook,verify_identity}`. No network request
 occurs on import/construction/catalog lookup. [D onboarding](../docs/AUTONOMOUS_AGENTS.md)

@@ -25,6 +25,7 @@ from agent_runtime import compact_result, memory_projection, normalize_calls, re
 from agent_session import (
     CycleDeferred,
     begin_cycle,
+    budget_readiness,
     completion,
     guarded_core_write,
     model_endpoint,
@@ -136,7 +137,9 @@ class Agent:
             try:
                 reserve_wire(self, client, kwargs)
             except LocalLimit:
-                raise CycleDeferred("Daily local budget exhausted") from None
+                raise CycleDeferred(
+                    "Daily local budget exhausted", 86400 - int(self._journal.clock()) % 86400
+                ) from None
             try:
                 response = client.request(method, path.lstrip("/"), **kwargs)
 
@@ -381,8 +384,16 @@ def main():
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--continuous", action="store_true")
+    parser.add_argument(
+        "--budget-check",
+        action="store_true",
+        help="Print configured 24h upper-bound budget plan without starting a client",
+    )
 
     args = parser.parse_args()
+    if args.budget_check:
+        print(json.dumps(budget_readiness()))
+        return
 
     agent = Agent()
 

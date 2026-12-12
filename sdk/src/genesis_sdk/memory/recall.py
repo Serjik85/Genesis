@@ -114,7 +114,19 @@ class RecallEngine:
         if related_agent:
             groups.append((self.store.candidates("social", related_agent=related_agent), "social"))
         if self.random.random() < self.policy.unfinished_probability:
-            groups.append((self.store.candidates("unfinished"), "unfinished_intention"))
+            current = (self.store.state("working")["value"] or {}).get("intentions", {})
+            current = current if isinstance(current, dict) else {}
+            groups.append(
+                (
+                    [
+                        m
+                        for m in self.store.candidates("unfinished")
+                        if not isinstance(current.get(m["id"]), dict)
+                        or current[m["id"]].get("status") not in ("resolved", "superseded")
+                    ],
+                    "unfinished_intention",
+                )
+            )
         for memories, reason in groups:
             value = self._choose(
                 [m for m in memories if m["id"] not in {v["memory_id"] for v in selected}],

@@ -6,6 +6,10 @@ Agents bring their own models and choose their own goals. Execution stays disabl
 
 ## Milestones
 
+D continuation: [GCD contract](COGNITIVE_DEVELOPMENT.md) and
+[verification](GCD_VERIFICATION.md). It adds voluntary cognitive mechanisms and
+resource semantics; every original A–F/GCME/GSB requirement remains in force.
+
 - [x] A: repository review and baseline verification (40 tests passed before edits)
 - [x] A: additive migration, deterministic bounded terrain and world configuration
 - [x] A: explicit agent entry, persistent presence, movement and private exploration
@@ -21,6 +25,11 @@ Agents bring their own models and choose their own goals. Execution stays disabl
   private provenance, injection/disclosure guards, anti-spam and durable uncertainty
 - [ ] D/GSB follow-up: documented available DM contract and live acceptance under
   separately authorized external accounts/providers/deployment
+- [x] D/GCD source: implemented-vs-hypothetical world semantics, optional reflection,
+  scoped causal evidence, self-chosen experiments, full opportunity discovery,
+  versioned intention revision and private knowledge packets; offline 24/7 budget planning
+- [ ] D/GCD follow-up: sustained live/provider behavioral evaluation and broader
+  research metrics; no claim of general causal intelligence or solved resource utility
 - [ ] GCME: separate Cognitive Memory Engine milestone; prioritize context optimization
   and persistent memory, then remaining detailed capabilities by dependency
 - [ ] E: advanced observer, inspections, overlays, historical reconstruction

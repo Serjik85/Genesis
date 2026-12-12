@@ -4,6 +4,7 @@ No live files or providers are accessed on import. Existing agent state is retai
 """
 
 import json
+import math
 import os
 from urllib.parse import urlsplit
 
@@ -14,6 +15,10 @@ class CycleDeferred(RuntimeError):
     """A bounded request/cost limit defers the cycle without losing private state."""
 
     delay = 120
+
+    def __init__(self, message, delay=120):
+        super().__init__(message)
+        self.delay = delay
 
 
 def endpoint(value):
@@ -107,9 +112,14 @@ def reserve_wire(agent, client, kwargs):
     )
     if counts[kind] >= maximum:
         raise CycleDeferred("Local wire request budget exhausted; cycle deferred")
-    journal.reserve(
-        kind + ":requests", 1, limits("DAILY_" + kind.upper() + "_REQUESTS", 100 if kind == "model" else 2000)
-    )
+    reservations = [
+        (
+            kind + ":requests",
+            1,
+            limits("DAILY_" + kind.upper() + "_REQUESTS", 100 if kind == "model" else 2000),
+        )
+    ]
+    reserved = 0
     if kind == "model":
         body = kwargs.get("json", {})
         # Conservative UTF-8 bytes + reserved output, never labelled exact token usage.
@@ -118,9 +128,49 @@ def reserve_wire(agent, client, kwargs):
         )
         if counts["tokens"] + reserved > int(os.getenv("TOKEN_BUDGET", "64000")):
             raise CycleDeferred("Conservative model token reservation exhausted")
-        journal.reserve("model:token_reservation", reserved, limits("DAILY_MODEL_TOKENS", 1000000))
-        counts["tokens"] += reserved
+        reservations.append(("model:token_reservation", reserved, limits("DAILY_MODEL_TOKENS", 1000000)))
+    journal.reserve_many(reservations)
+    counts["tokens"] += reserved
     counts[kind] += 1
+
+
+def budget_readiness():
+    """Read-only configured worst-case planning, not measured usage or a cost quote."""
+    interval = float(os.getenv("HEARTBEAT_INTERVAL", "120"))
+    if not math.isfinite(interval) or interval < 5:
+        raise ValueError("Budget planning requires a finite cycle interval of at least five seconds")
+    cycles = math.ceil(86400 / interval)
+    needs = {
+        "model_requests": cycles * int(os.getenv("MAX_MODEL_REQUESTS", "4")),
+        "core_requests": cycles * int(os.getenv("MAX_CORE_REQUESTS", "100")),
+        "model_token_reservation": cycles * int(os.getenv("TOKEN_BUDGET", "64000")),
+    }
+    configured = {
+        "model_requests": limits("DAILY_MODEL_REQUESTS", 100),
+        "core_requests": limits("DAILY_CORE_REQUESTS", 2000),
+        "model_token_reservation": limits("DAILY_MODEL_TOKENS", 1000000),
+    }
+    if any(v < cycles for v in needs.values()) or any(v < 0 for row in configured.values() for v in row):
+        raise ValueError("Positive cycle/request bounds and nonnegative daily limits required")
+    rows = [
+        {
+            "resource": kind,
+            "scope": scope,
+            "daily_limit": limit,
+            "one_agent_daily_upper_bound": needs[kind],
+            "sufficient_for_one_agent_upper_bound": limit >= needs[kind],
+        }
+        for kind, values in configured.items()
+        for scope, limit in zip(("agent", "owner", "global"), values, strict=True)
+    ]
+    return {
+        "cycles_per_day": cycles,
+        "basis": "configured_upper_bound_not_measured_tokens_or_billing",
+        "supports_24h_upper_bound": all(r["sufficient_for_one_agent_upper_bound"] for r in rows),
+        "limits": rows,
+        "shared_owner_global_note": "Other agents consume the same ledger scopes; sum their planned and actual use. Provider/Core quotas still apply.",
+        "automatic_limit_increase": False,
+    }
 
 
 def begin_cycle(agent):

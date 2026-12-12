@@ -537,7 +537,8 @@ def test_all_society_schemas_are_scoped_discoverable_and_fit_progressive_loading
         max_tools=None,
     )
     names = [name for name in operations if name.startswith("soc_")]
-    assert len(names) == 23 and len(tools) == 55
+    assert len(names) == 23 and len(tools) == 56
+    assert "civ_semantics" in operations
     for name in names:
         catalog = ToolCatalog(operations, tools, max_schema_bytes=6000)
         catalog.load([name])

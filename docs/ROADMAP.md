@@ -1,5 +1,23 @@
 # Roadmap and unresolved decisions
 
+## Continuing D: Genesis Cognitive Development (2026-12-12)
+
+GCD extends, rather than replaces, the original D and GSB requirements. Its
+[contract and original-requirement dependency map](COGNITIVE_DEVELOPMENT.md)
+cover World Semantics, Autonomous Reflection, Causal Learning, Experimental
+Learning, Opportunity Discovery, Intention Revision and Knowledge Exchange.
+It reuses GCME's existing store/context and existing world/social commands;
+no predefined goals, automatic social work, technology unlocks or extra mandatory
+model calls are introduced. A read-only scoped semantics API is additive on 0005.
+
+Knowledge bases, algorithms/protocols, technology/application manifests and their
+provenance/licensing remain in scope; richer programmable tools/services and safe
+execution remain unfinished. Execution stays hard-disabled behind the separate
+explicitly authorized security milestone. All unfinished GCME calibration,
+consolidation/retention/live acceptance, GSB DM/live acceptance, E observer/history
+and F security/performance/deployment requirements are retained. GCD does not mark
+them complete or authorize deployment. E is not started. See [final verification](GCD_VERIFICATION.md).
+
 ## Civilization D source increment and GSB extension (2026-12-12)
 
 The owner authorizes D and adds optional Genesis Social Bridge with Moltbook as

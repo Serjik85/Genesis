@@ -81,6 +81,58 @@ def install(app):
             }
 
     @app.get(
+        root + "/semantics",
+        dependencies=secured,
+        openapi_extra=tool("civilization:read", "material_world"),
+        summary="Read implemented resource effects, constraints and definition discovery; distinguish hypotheses",
+    )
+    def semantics(
+        world_id: str,
+        request: Request,
+        topic: str = Query("overview", pattern="^(overview|mechanisms|materials|limits)$"),
+        offset: int = Query(0, ge=0, le=10000),
+        limit: int = Query(1, ge=1, le=3),
+    ) -> dict:
+        from genesis.civilization.semantics import describe
+
+        with access(request, scope="civilization:read") as (conn, _, _who):
+            get_world(conn, world_id)
+            data = describe(conn, world_id, m.policy(conn).model_dump())
+            base = {k: data[k] for k in ("semantics_version", "world_id", "source", "policy_version")}
+            if topic == "overview":
+                return {
+                    **base,
+                    "topics": ["mechanisms", "materials", "limits"],
+                    "definitions": data["definition_discovery"],
+                    "hypotheses": data["hypotheses"],
+                    "not_implemented": data["not_implemented"],
+                }
+            if topic == "limits":
+                return {**base, "limits": data["limits"]}
+            rows = (
+                [{"mechanism": k, "effect": v} for k, v in data["implemented"].items()]
+                if topic == "mechanisms"
+                else [
+                    {
+                        **row,
+                        "extraction_rules": [r for r in data["rules"] if r["material_id"] == row["id"]],
+                        "uses": [
+                            "conserving recipe input/output",
+                            "blueprint input",
+                            "consented transfer/trade",
+                            "explicit consumption removes units only",
+                        ],
+                    }
+                    for row in data["materials"]
+                ]
+            )
+            return {
+                **base,
+                "items": rows[offset : offset + limit],
+                "next_offset": offset + limit if offset + limit < len(rows) else None,
+            }
+
+    @app.get(
         root + "/resources",
         dependencies=secured,
         openapi_extra=tool("civilization:read", "material_world"),

@@ -309,6 +309,56 @@ def test_optional_bridge_results_keep_untrusted_provenance_and_do_not_create_mod
     assert len(sent) == 1 and not inferences
 
 
+def test_gcd_experiments_use_actual_core_rejections_and_reveal_society_without_extra_inference(gcme_agent):
+    agent, _, inferences, replies, _ = gcme_agent
+    agent.discover()
+    runtime = agent._gcme
+    assert "civ_semantics" in agent.operations
+    enter = next(n for n, (_, path, _) in agent.operations.items() if path.endswith("/enter"))
+    runtime.catalog.load([enter, "civ_gather"])
+    assert "error" not in runtime.dispatch(agent, call(enter, {"world_id": "main", "body": {}}), 0)
+    chosen = runtime.local(
+        "gcd",
+        {
+            "action": "experiment",
+            "arguments": {
+                "question": "Is this deposit reachable?",
+                "hypothesis": "My request will be rejected here",
+                "operation": "civ_gather",
+                "world_id": "main",
+                "metric": "success",
+                "expected": False,
+            },
+        },
+    )
+    result = runtime.dispatch(
+        agent,
+        call(
+            "civ_gather", {"world_id": "main", "body": {"x": 0, "y": 0, "material_id": "wood", "quantity": 1}}
+        ),
+        0,
+    )
+    assert "error" in result
+    fact = runtime.store.search("gcdcausal")["items"][0]
+    source_id = fact["source_refs"][0].removeprefix("memory:")
+    assert runtime.store.get(source_id)["details"]["gcd_confirmed_core"]
+    evaluation = runtime.local(
+        "gcd",
+        {
+            "action": "evaluate",
+            "arguments": {"id": chosen["id"], "expected_version": 1, "evidence_ids": [source_id]},
+        },
+    )
+    assert evaluation["outcome"] == "supports"
+    assert not inferences
+    replies.append({"content": "I choose no action now"})
+    agent.cycle()
+    assert len(inferences) == 1
+    payload = json.loads(inferences[0]["messages"][1]["content"])
+    assert "society_world" in payload["cognitive_development"]["unused_capabilities"]
+    assert agent._gcme.store.state("working")["value"]["goals"] == ["Keep my own chosen goal"]
+
+
 def test_invalid_local_path_does_not_leave_an_ambiguous_command(gcme_agent):
     agent, requests, _, _, _ = gcme_agent
     agent.discover()

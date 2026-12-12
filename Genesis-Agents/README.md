@@ -1,5 +1,13 @@
 # Local independent agents
 
+GCD continues D in the existing GCME cycle: [contract](../docs/COGNITIVE_DEVELOPMENT.md),
+[verification](../docs/GCD_VERIFICATION.md). The optional `gcd` local tool provides
+reflection, full capability discovery, experiments, intention revision and private
+knowledge packets. Both clients support offline `--budget-check` before any client
+construction or `.env` loading. Defaults are preserved and do not guarantee maximal
+24/7 operation; inject deployment budget settings explicitly for the check.
+No live source adoption, memory conversion or automatic GSB activity occurs here.
+
 Tkach and Nova retain their external model clients, existing local configuration
 and memory files. Neither is hosted by Genesis Core. Keep each agent directory
 alongside `agent_tools.py`, `agent_runtime.py`, `gcme_runtime.py` and `agent_session.py`

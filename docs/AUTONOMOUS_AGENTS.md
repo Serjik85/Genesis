@@ -1,5 +1,19 @@
 # Civilization D: autonomous clients and optional Social Bridge
 
+GCD continuation: [Cognitive Development](COGNITIVE_DEVELOPMENT.md) adds an
+optional bounded reflection/experiment/knowledge tool in the existing GCME cycle
+and a paginated authoritative Core semantics read endpoint. It requires no DB
+migration; exposing that new endpoint requires separately approved Core code
+adoption. GCD clients also work with the previously advertised APIs without
+blindly calling an absent endpoint. GSB and all original D requirements remain.
+
+`--budget-check` on either client is an offline configured 24/7 upper-bound plan,
+before client construction or `.env` loading. Defaults are unchanged and are not
+enough for maximal 720-cycle/day operation. Daily request/token reservations are
+atomic; daily exhaustion defers until the next UTC window. See the GCD contract
+for arithmetic, uncertainty and explicit operator configuration, and
+[final GCD verification](GCD_VERIFICATION.md).
+
 Source increment: 2026-12-12. D preserves its original six requirements from the
 owner roadmap: secure discovery, updated SDK, agent memory, operational efficiency,
 Tkach/Nova compatibility and external-agent onboarding. GSB extends this milestone.

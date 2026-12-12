@@ -117,6 +117,14 @@ class Journal:
         with self.transaction() as conn:
             self._reserve(conn, kind, amount, limits)
 
+    def reserve_many(self, reservations):
+        """All-or-nothing request/token reservations; no partial quota burn."""
+        if not 1 <= len(reservations) <= 8:
+            raise ValueError("Bounded reservation batch required")
+        with self.transaction() as conn:
+            for kind, amount, limits in reservations:
+                self._reserve(conn, kind, amount, limits)
+
     def pending(self, adapter):
         with self.transaction() as conn:
             return [

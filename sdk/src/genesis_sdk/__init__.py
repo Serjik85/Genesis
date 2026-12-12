@@ -268,6 +268,9 @@ class Client:
     def materials(self, world_id="main"):
         return self.request("GET", self._spatial_path(world_id, "materials"))
 
+    def semantics(self, world_id="main", **params):
+        return self.request("GET", self._spatial_path(world_id, "semantics"), params=params)
+
     def resources(self, world_id="main", **params):
         return self.request("GET", self._spatial_path(world_id, "resources"), params=params)
 

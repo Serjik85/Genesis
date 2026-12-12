@@ -235,7 +235,9 @@ def derive_knowledge(store, conn, source):
         store._set_state(conn, marker, updated)
 
 
-def record_activity(store, conn, operation, method, args, result, action_id):
+def record_activity(
+    store, conn, operation, method, args, result, action_id, *, memory_id=None, confirmed=False
+):
     """Bounded receipts and possible-loop feedback, never an action filter or motive claim."""
     if method == "GET":
         return
@@ -262,6 +264,19 @@ def record_activity(store, conn, operation, method, args, result, action_id):
         "command": hashlib.sha256(encoded(stable(args))).hexdigest(),
         "outcome": hashlib.sha256(encoded(stable(result))).hexdigest(),
     }
+    if memory_id:
+        receipt["memory_id"] = memory_id
+    error = result.get("error")
+    if confirmed and isinstance(error, dict) and isinstance(error.get("code"), str):
+        receipt["error_code"] = error["code"][:100]
+    if (
+        confirmed
+        and "error" not in result
+        and operation == "civ_gather"
+        and isinstance(result.get("material_id"), str)
+        and type(result.get("quantity")) is int
+    ):
+        receipt["gathered"] = {"material_id": result["material_id"], "quantity": result["quantity"]}
     position = result.get("position", result)
     position = position if isinstance(position, dict) else {}
     if "error" not in result and all(type(position.get(k)) is int for k in ("x", "y")):

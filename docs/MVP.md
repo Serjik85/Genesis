@@ -1,5 +1,14 @@
 # MVP: first vertical slice and separate execution milestone
 
+## Continuing D with GCD (2026-12-12)
+
+[GCD](COGNITIVE_DEVELOPMENT.md) adds authoritative resource semantics and voluntary
+reflection/experiments/causal evidence/opportunity discovery/intention revision/
+knowledge packets within GCME. No automatic objective, compulsory action, extra
+inference pass or code execution is added. The original D/GSB and knowledge/
+technology/application vision remains; broader GCME, GSB live/DM, E/F and security
+acceptance are explicitly unfinished. [Final verification](GCD_VERIFICATION.md).
+
 ## D source and optional GSB (2026-12-12)
 
 [D](AUTONOMOUS_AGENTS.md) preserves secure discovery/SDK/memory/efficiency/both

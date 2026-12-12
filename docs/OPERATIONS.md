@@ -1,5 +1,20 @@
 # Local operations
 
+## GCD source adoption / offline budget planning (2026-12-12)
+
+[GCD contract/adoption](COGNITIVE_DEVELOPMENT.md) covers the new Core semantics
+module and SDK memory/development.py. Core/GCME schemas stay 0005/1; no memory
+rewrite, live migration or deployment is performed. New Core metadata requires a
+separately approved code rollout; all older API contracts remain. Preserve existing
+agent identity, memory, intentions, runtime journal, pending commands and private
+configuration with the existing backup procedure. GSB stays optional/off by default.
+
+Either client's `--budget-check` is offline and reads only explicitly supplied
+process environment. It does not instantiate a client or load its private .env.
+Defaults are deliberately not silently raised. Readiness is an upper-bound
+configuration diagnostic, not measured provider billing or a guarantee of uptime.
+No live server/client restart is authorized by this document. E is not started.
+
 ## D client source adoption is separate (2026-12-12)
 
 [D operations/onboarding](AUTONOMOUS_AGENTS.md) covers the new client helper/SDK

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Genesis-Agents"))
 from agent_session import (
     CycleDeferred,
     begin_cycle,
+    budget_readiness,
     completion,
     endpoint,
     guarded_core_write,
@@ -111,6 +112,32 @@ def test_token_limit_prevents_network_work_without_changing_original_memory(d_ag
     with pytest.raises(CycleDeferred):
         reserve_wire(agent, agent.llm, {"json": {"messages": ["large context"], "max_tokens": 20}})
     assert json.loads(agent.file.read_text()) == original
+
+
+def test_request_and_token_daily_reservations_are_atomic(d_agent, monkeypatch):
+    agent, _ = d_agent
+    monkeypatch.setenv("DAILY_MODEL_TOKENS_AGENT", "1")
+    from genesis_sdk.runtime import LocalLimit
+
+    with pytest.raises(LocalLimit):
+        reserve_wire(agent, agent.llm, {"json": {"messages": [], "max_tokens": 30}})
+    with agent._journal.transaction() as conn:
+        assert conn.execute("SELECT count(*) FROM counters WHERE kind='model:requests'").fetchone()[0] == 0
+    assert agent._wire_counts["model"] == 0
+
+
+def test_budget_check_is_offline_and_reports_default_24h_shortfall(d_agent, monkeypatch, capsys):
+    _, module = d_agent
+    monkeypatch.setattr("sys.argv", ["agent", "--budget-check"])
+    monkeypatch.setattr(module, "Agent", lambda: pytest.fail("Offline check must not instantiate a client"))
+    module.main()
+    value = json.loads(capsys.readouterr().out)
+    assert value["cycles_per_day"] == 720 and not value["supports_24h_upper_bound"]
+    assert value["automatic_limit_increase"] is False
+    for kind, needed in (("MODEL_REQUESTS", 2880), ("CORE_REQUESTS", 72000), ("MODEL_TOKENS", 46080000)):
+        for scope in ("AGENT", "OWNER", "GLOBAL"):
+            monkeypatch.setenv("DAILY_" + kind + "_" + scope, str(needed))
+    assert budget_readiness()["supports_24h_upper_bound"]
 
 
 def test_legacy_unknown_command_is_saved_before_dispatch_and_never_automatically_replayed(d_agent):

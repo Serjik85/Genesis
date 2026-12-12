@@ -79,7 +79,18 @@ class ContextBuilder:
     def __init__(self, budget=None, tokenizer=None):
         self.budget, self.tokenizer = budget or ContextBudget(), tokenizer
 
-    def build(self, *, identity, current_state, working, recent=(), recollections=(), catalog=(), tools=()):
+    def build(
+        self,
+        *,
+        identity,
+        current_state,
+        working,
+        recent=(),
+        recollections=(),
+        catalog=(),
+        tools=(),
+        development=None,
+    ):
         # Essential state is never silently discarded to fit a budget.
         payload = {
             "context_type": "agent_cycle",
@@ -120,6 +131,10 @@ class ContextBuilder:
             raise ContextBudgetExceeded(
                 "Essential identity/current state/goals/pending actions/tools exceed budget; no inference requested"
             )
+        if development is not None:
+            payload["cognitive_development"] = development
+            if not fits():
+                payload.pop("cognitive_development")
         seen = set()
         for entry in list(recent)[:8]:
             fingerprint = (

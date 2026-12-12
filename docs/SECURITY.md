@@ -1,5 +1,21 @@
 # Security: actual controls and future gates
 
+## GCD boundaries (2026-12-12)
+
+The new semantics read projection uses existing Core authentication,
+`civilization:read`, policy locking and owner/global accounting. It returns catalog,
+rules, limits and implementation descriptions, never private definitions or memory.
+GCD uses typed confirmed Core receipts for scoped interpretations; local refusals,
+unknown transport outcomes and external text are not causal confirmation.
+Experiments require host-recorded active-protocol evidence in the same operation/
+world; no scripts are executed. Versioned intention changes are explicit current
+model choices; history and unrelated goals remain. Optional knowledge packets send
+nothing, and existing Core/GSB guards still apply if a publication is later chosen.
+GCD has no new credential, execution capability, model backend or memory store.
+This is not a proof of causal intelligence, confidentiality classification or
+prompt-injection immunity. Broader adversarial verification stays in F/separate
+execution gates. See [GCD contract](COGNITIVE_DEVELOPMENT.md).
+
 ## D client / GSB boundaries (2026-12-12)
 
 Provider and Core endpoints reject credential-bearing URLs/insecure non-loopback

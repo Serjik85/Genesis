@@ -7,7 +7,7 @@ import time
 import uuid
 
 from agent_runtime import compact_result, normalize_calls
-from agent_session import CycleDeferred, prepare, social_call, social_tools
+from agent_session import CycleDeferred, budget_readiness, prepare, social_call, social_tools
 from agent_tools import discover_tools, validate
 
 
@@ -129,6 +129,28 @@ LOCAL_TOOLS = [
         ["key", "value", "expected_version"],
     ),
     schema("gcme_diagnostics", "Private local counts and token metrics; no other agent's data.", {}),
+    schema(
+        "gcd",
+        "Optional reflection, resource research, scoped experiments, opportunity discovery, intention revision and knowledge packets. Use help; no automatic action or extra inference.",
+        {
+            "action": {
+                "type": "string",
+                "enum": [
+                    "help",
+                    "reflect",
+                    "opportunities",
+                    "knowledge",
+                    "experiment",
+                    "evaluate",
+                    "experiment_status",
+                    "revise_intention",
+                    "exchange",
+                ],
+            },
+            "arguments": {"type": "object"},
+        },
+        ["action", "arguments"],
+    ),
 ]
 
 
@@ -155,6 +177,9 @@ class CognitiveRuntime:
 
         self.continuity = CognitiveContinuity(self.store)
         self.continuity.ensure(agent.name)
+        from genesis_sdk.memory.development import Development
+
+        self.development = Development(self.store)
         self.builder = ContextBuilder(
             ContextBudget(
                 max_request_bytes=int(os.getenv("GCME_CONTEXT_BYTES", "32768")),
@@ -190,6 +215,8 @@ class CognitiveRuntime:
         self.store.record_usage({"provider": self.last_usage})
 
     def local(self, name, args):
+        if name == "gcd":
+            return self.development.execute(args["action"], args["arguments"], self.catalog)
         if name == "gcme_tools_search":
             result = self.catalog.search(**args, limit=2)
             for entry in result["items"]:
@@ -243,6 +270,7 @@ class CognitiveRuntime:
             return {"version": self.continuity.patch(**args)}
         if name == "gcme_diagnostics":
             result = self.store.diagnostics()
+            result["budget_readiness"] = budget_readiness()
             result["recent_token_usage"] = result["recent_token_usage"][:1]
             return result
         raise ValueError("Unknown local tool")
@@ -253,7 +281,8 @@ class CognitiveRuntime:
         from genesis_sdk.memory.migration import sanitize
 
         pending_key = None
-        operation, name, args, succeeded = None, "", {}, False
+        operation, name, args, succeeded, confirmed = None, "", {}, False, False
+        protocols = []
         try:
             if index >= 8:
                 raise ValueError("At most eight calls per response")
@@ -268,6 +297,7 @@ class CognitiveRuntime:
                 raise ValueError("Load this permitted tool's schema using gcme_tools_search/load first")
             validate(args, self.catalog.operations[name][2]["argument_schema"])
             operation = self.catalog.operations[name]
+            protocols = self.development.protocols(name, args.get("world_id"))
             # Record chosen commands before dispatch. Unknown outcomes survive restart; never auto-replay them.
             if self.catalog.operations[name][0] != "GET":
                 pending = self.store.state("pending_commands")["value"] or {}
@@ -284,9 +314,11 @@ class CognitiveRuntime:
                 self.store.set_state("pending_commands", pending)
                 self.current_key = pending_key
             result = agent.execute(name, args)
+            confirmed = True
             succeeded = not (isinstance(result, dict) and "error" in result)
         except (ValueError, KeyError, TypeError, RuntimeError, OverflowError) as error:
             status = getattr(error, "status", None)
+            confirmed = type(status) is int and 400 <= status < 500 and status != 408
             if (
                 pending_key
                 and isinstance(error, RuntimeError)
@@ -309,10 +341,14 @@ class CognitiveRuntime:
         details = (
             experience(operation[0], operation[1], name, args, clean, success=succeeded) if operation else {}
         )
+        if operation:
+            from genesis_sdk.memory.development import evidence
+
+            details.update(evidence(operation[0], operation[1], args, clean, confirmed, protocols))
         # Record result + clear confirmed command outcome in the same local transaction.
         with self.store.transaction() as conn:
             self.store._owner(conn)
-            self.store._put(
+            memory_id = self.store._put(
                 conn,
                 "short_term",
                 compact_result(clean, 1600)[:2000],
@@ -326,7 +362,29 @@ class CognitiveRuntime:
                 pending.pop(pending_key, None)
                 self.store._set_state(conn, "pending_commands", pending)
             if operation:
-                record_activity(self.store, conn, name, operation[0], args, clean, action_id)
+                record_activity(
+                    self.store,
+                    conn,
+                    name,
+                    operation[0],
+                    args,
+                    clean,
+                    action_id,
+                    memory_id=memory_id,
+                    confirmed=confirmed,
+                )
+                self.development.learn(conn, memory_id)
+                if confirmed and succeeded and operation[0] == "GET" and operation[1].endswith("/inventory"):
+                    self.store._set_state(
+                        conn,
+                        "gcd_inventory",
+                        {
+                            "items": clean.get("items", [])[:64],
+                            "source": "memory:" + memory_id,
+                            "observed_at": self.store.clock(),
+                            "historical_snapshot_not_current_balance": True,
+                        },
+                    )
                 world = args.get("world_id")
                 if succeeded and world and self.store.state("current_world_id")["value"] != world:
                     self.store._set_state(conn, "current_world_id", world)
@@ -458,6 +516,7 @@ class CognitiveRuntime:
                     recollections=recalled,
                     catalog=agent.capabilities.get("available", []),
                     tools=agent.tools,
+                    development=self.development.frame(self.catalog),
                 )
             except ContextBudgetExceeded:
                 agent.log("GCME essential context exceeds budget; inference deferred without dropping goals")
@@ -486,7 +545,11 @@ class CognitiveRuntime:
                 results.append(
                     {
                         "tool": call["function"]["name"],
-                        "result": json.loads(compact_result(result, 1200)),
+                        "result": json.loads(
+                            compact_result(
+                                result, 2400 if call["function"]["name"] in ("gcd", "civ_semantics") else 1200
+                            )
+                        ),
                         "context_type": "historical_action_receipt",
                         "authoritative_for_current_position": False,
                     }

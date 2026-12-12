@@ -1,5 +1,20 @@
 # Architecture: implemented first vertical slice
 
+## Cognitive Development extension to D (2026-12-12)
+
+[GCD](COGNITIVE_DEVELOPMENT.md) reuses private GCME records, revisions, source
+references, working state and the existing bounded model cycle. Its optional frame
+is dropped before essential context; local reflection/experiment tools make no
+network/inference call. Typed confirmed Core outcomes produce scoped interpretations,
+never verified universal laws. Experiments attach a host-recorded active protocol
+to normal chosen Core commands; external advice/local failures/unknown outcomes
+cannot confirm one. Intentions change only on current explicit model requests.
+An additive `civilization:read` semantics projection describes actual resource/
+construction/production rules and explicit non-mechanics. It exposes no private
+agent state and changes no schema or physical/economic rule. GSB remains separate,
+optional and unchanged. Platforms/providers remain deployment concerns; E/F and
+the separately gated execution architecture are not implemented by GCD.
+
 ## Autonomous clients D / Social Bridge (2026-12-12)
 
 D remains client-side: shared session/journal safety, provider configuration,

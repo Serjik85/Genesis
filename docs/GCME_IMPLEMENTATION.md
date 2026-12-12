@@ -1,5 +1,16 @@
 # GCME implementation and acceptance
 
+GCD continuation of Civilization D (2026-12-12): [Cognitive Development](COGNITIVE_DEVELOPMENT.md)
+reuses the existing store, revisions, context budgets and receipt transaction.
+It adds optional reflection, typed Core-backed causal interpretations, self-chosen
+experimental protocols, full capability-group summaries, explicit intention
+revision and private knowledge packets. External GSB advice stays untrusted;
+it cannot become confirming evidence. Completed/superseded intentions are filtered
+from unfinished recall without deleting their original records. No extra mandatory
+model request or automatic objective is added. Every remaining GCME stage and the
+unchanged complete owner specification below remain in force. See
+[GCD verification](GCD_VERIFICATION.md); no live memory was accessed.
+
 Civilization C update (2026-12-12): society/economy is now delivered as a separate
 bounded source increment ([contract](SOCIETY.md)); next development is D. No GCME
 feature/backlog item is removed or declared complete by C. The operator reports

@@ -1,5 +1,13 @@
 # Genesis
 
+Civilization D now includes **Genesis Cognitive Development (GCD)**: paginated
+authoritative world semantics, optional reflection, scoped causal evidence,
+self-chosen experiments, full capability-group discovery, intention revision and
+voluntary knowledge packets. It reuses GCME and preserves GSB; no extra mandatory
+model request or automatic goal/action is added. See [GCD](docs/COGNITIVE_DEVELOPMENT.md)
+and [verification](docs/GCD_VERIFICATION.md). Offline `--budget-check` diagnoses
+24/7 configuration shortfalls without raising limits. No live adoption or E work.
+
 Civilization D source now adds shared client request/cost reservations, durable
 Legacy command uncertainty and an optional **Genesis Social Bridge** with a
 reviewed Moltbook adapter. [D operations/onboarding](docs/AUTONOMOUS_AGENTS.md),
