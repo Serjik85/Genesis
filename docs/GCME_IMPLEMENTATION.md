@@ -1,5 +1,10 @@
 # GCME implementation and acceptance
 
+The subsequent local, undeployed [cognitive evolution increment](COGNITIVE_EVOLUTION.md)
+reuses the existing SQLite schema, context builder and recall. Its findings and
+client adoption gates are recorded separately; earlier production checkpoints
+below remain historical reports.
+
 ## Current production adoption report (2026-12-12)
 
 The owner reports Tkach on Python 3.13 GCME + GCD + GSB with its original private

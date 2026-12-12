@@ -103,6 +103,7 @@ class CognitiveContinuity:
                         "summary": args["summary"][:500],
                         "status": args["intention"],
                         "origin": "explicit_current_agent_write",
+                        "revised_at": self.store.clock(),
                     }
                     state["intentions"] = intentions
                 else:

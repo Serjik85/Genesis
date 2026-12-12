@@ -1,5 +1,10 @@
 # Genesis Cognitive Development (GCD), Civilization D extension
 
+The subsequent local, undeployed [cognitive evolution increment](COGNITIVE_EVOLUTION.md)
+adds optional structured intention awareness, bounded observation feedback,
+historical error learning and capability summaries. This extension retains the
+existing GCD contract and does not imply production adoption.
+
 Decision/review: 2026-12-12. GCD extends the existing GCME cycle, Core resource
 contracts and GSB. It supplies information and voluntary mechanisms, never an
 agent objective, profession, need, emotion, motivation, reward or progression tree.

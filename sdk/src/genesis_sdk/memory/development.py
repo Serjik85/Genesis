@@ -11,12 +11,13 @@ from .model import CapacityError, encoded
 
 HELP = {
     "reflect": "Optional activity/error/gathering feedback and historical inventory. No goal inference or action prohibition.",
-    "opportunities": "Unused permitted tools; arguments: offset (integer). All catalog tools remain independently searchable.",
+    "opportunities": "Permitted tools; arguments: offset (integer), optional include_explored (boolean). Default lists unexplored, but explored tools remain available and searchable.",
     "knowledge": "Read causal evidence: arguments id (memory id), or offset for a page of learned facts.",
     "experiment": "Create a self-chosen experiment: question, hypothesis, operation (permitted exact tool), world_id (null for global APIs), metric (success/quantity/remaining/status/error_code), expected (JSON scalar); optional basis_ids (up to 4 private memory ids). No action is executed.",
     "evaluate": "Evaluate experiment: id, expected_version, evidence_ids (1–8 confirmed receipts recorded while this protocol was active). Mixed/supports/contradicts is evidence in that context, never a universal causal proof.",
     "experiment_status": "Explicitly change experiment status: id, expected_version, status (active/paused/completed/abandoned). Original hypothesis/history remains.",
-    "revise_intention": "Revise a current self-chosen intention: id, expected_version (working state), status (open/postponed/resolved/abandoned), optional summary and reason. Other goals/plans are preserved.",
+    "revise_intention": "Revise a current self-chosen intention: id, expected_version (working state), status (open/postponed/resolved/abandoned), optional summary, reason, target and premise. Other goals/plans are preserved.",
+    "create_intention": "Save a self-chosen intention: summary, expected_version (working state), optional target/premise coordinates. A target match is information, never automatic completion.",
     "exchange": "Prepare a voluntary knowledge packet: id. No network/publication. Share through existing permitted Core or GSB tools only if chosen; external advice remains unverified.",
 }
 
@@ -30,6 +31,22 @@ def text(value, maximum=600):
     if not isinstance(value, str) or not value.strip() or len(value) > maximum:
         raise ValueError("A bounded nonempty string is required")
     return value
+
+
+def location(value, *, require_version=False):
+    """Only a typed, bounded observation/target; no subjective goal inference."""
+    allowed = {"world_id", "x", "y", "version"}
+    required = {"world_id", "x", "y"} | ({"version"} if require_version else set())
+    if not isinstance(value, dict) or set(value) - allowed or not required <= set(value):
+        raise ValueError("Structured location requires world_id, x and y")
+    world = value["world_id"]
+    if not isinstance(world, str) or not 1 <= len(world) <= 128:
+        raise ValueError("Invalid world reference")
+    if any(type(value[k]) is not int or not 0 <= value[k] < 2**31 for k in ("x", "y")):
+        raise ValueError("Invalid structured coordinates")
+    if "version" in value and (type(value["version"]) is not int or value["version"] < 0):
+        raise ValueError("Invalid observed position version")
+    return dict(value)
 
 
 def evidence(method, path, args, result, confirmed, protocols):
@@ -143,6 +160,9 @@ class Development:
                 details={
                     "gcd_causal": 1,
                     **rule,
+                    "knowledge_class": "historical_success" if data["success"] else "historical_core_error",
+                    "temporary_constraint_possible": not data["success"],
+                    "not_a_universal_rule": True,
                     "historical": True,
                     "volatile_position": "x" in rule["effects"] and "y" in rule["effects"],
                     "policy_versions": "not_observed",
@@ -154,32 +174,178 @@ class Development:
                 tags=["gcdcausal", signature],
             )
         )
+        if not old:
+            self.store._set_state(
+                conn,
+                "gcd_last_knowledge",
+                {
+                    "id": key,
+                    "operation": data["operation"],
+                    "receipt_id": memory_id,
+                    "knowledge_class": "historical_success" if data["success"] else "historical_core_error",
+                },
+            )
         refs_key = "gcd_evidence:" + key
         refs = state(refs_key) or []
         if memory_id not in refs:
-            self.store._set_state(conn, refs_key, (refs + [memory_id])[-8:])
+            refs = (refs + [memory_id])[-8:]
+            self.store._set_state(conn, refs_key, refs)
+        recent_key = "gcd_recent_knowledge:" + data["operation"]
+        if len(recent_key) <= 80:
+            recent = state(recent_key) or []
+            self.store._set_state(conn, recent_key, (list(dict.fromkeys(recent + [key])))[-4:])
+        if not data["success"] and rule["effects"].get("error_code"):
+            failure_key = "gcd_failure:" + signature
+            previous = state(failure_key) or {}
+            if len(refs) >= 2 and not previous.get("knowledge_id"):
+                failure = self.store._put(
+                    conn,
+                    "procedural",
+                    "Repeated confirmed failure of an API action under recorded conditions: "
+                    + encoded(
+                        {"operation": rule["operation"], "error_code": rule["effects"]["error_code"]}
+                    ).decode(),
+                    details={
+                        "knowledge_class": "unsuccessful_procedure",
+                        "operation": rule["operation"],
+                        "world_id": rule["world_id"],
+                        "conditions": rule["conditions"],
+                        "error_code": rule["effects"]["error_code"],
+                        "historical": True,
+                        "not_a_universal_rule": True,
+                    },
+                    source_refs=["memory:" + value for value in refs[:4]],
+                    verification_status="interpretation",
+                    confidence=0.6,
+                )
+                self.store._set_state(conn, failure_key, {"knowledge_id": failure})
         return key
 
-    def opportunities(self, catalog, offset=0):
+    def relevant_experience(self, current):
+        """Bounded indexed recall for the last chosen operation, never a new goal."""
+        activity = self.store.state("activity_window")["value"] or {}
+        actions = activity.get("actions", [])
+        if not actions:
+            return []
+        operation = actions[-1].get("tool")
+        if not isinstance(operation, str):
+            return []
+        key = "gcd_recent_knowledge:" + operation
+        if len(key) > 80:
+            return []
+        world = current.get("world", {}) if isinstance(current, dict) else {}
+        world_id = world.get("world_id") if isinstance(world, dict) else None
+        results = []
+        for memory_id in reversed((self.store.state(key)["value"] or [])[-4:]):
+            record = self.store.get(memory_id)
+            if not record or record["archived"] or record["details"].get("world_id") not in (None, world_id):
+                continue
+            effects = record["details"].get("effects", {})
+            results.append(
+                {
+                    "id": memory_id,
+                    "operation": operation,
+                    "outcome": "historical_error" if effects.get("error_code") else "historical_success",
+                    "error_code": effects.get("error_code"),
+                    "verification_status": record["verification_status"],
+                    "source_count": len(self.store.state("gcd_evidence:" + memory_id)["value"] or []),
+                    "current_applicability": "recheck_conditions",
+                }
+            )
+            if len(results) >= 2:
+                break
+        return results
+
+    def observe(self, current):
+        """Record only a digest of a bounded Core observation, never its private text."""
+        world = current.get("world", {}) if isinstance(current, dict) else {}
+        if not isinstance(world, dict) or not isinstance(world.get("position"), dict):
+            return {"type": "current_world_observation_unknown"}
+        perception = world.get("perception", {})
+        fingerprint = hashlib.sha256(
+            encoded({"world_id": world.get("world_id"), "perception": perception})
+        ).hexdigest()
+        with self.store.transaction() as conn:
+            old = self.store.state("gcd_observation_digest")["value"] or {}
+            repeats = min(9999, old.get("repeats", 0) + 1) if old.get("digest") == fingerprint else 0
+            signal = (
+                "new_observation"
+                if not old
+                else "observation_unchanged"
+                if repeats
+                else "observation_changed"
+            )
+            self.store._set_state(
+                conn, "gcd_observation_digest", {"digest": fingerprint, "repeats": repeats, "signal": signal}
+            )
+        return {"type": signal, "consecutive_unchanged": repeats}
+
+    def opportunities(self, catalog, offset=0, include_explored=False):
         if type(offset) is not int or offset < 0:
             raise ValueError("Invalid opportunity offset")
+        if type(include_explored) is not bool:
+            raise ValueError("include_explored must be a boolean")
         used = self.store.state("gcd_used_tools")["value"] or []
         entries = [
             {
                 "tool": name,
                 "capability": op[2].get("x-genesis-agent-tool", {}).get("capability", "core"),
                 "description": catalog.schemas[name]["function"].get("description", "")[:100],
+                "explored": name in used,
             }
             for name, op in catalog.operations.items()
-            if name not in used and name in catalog.schemas
+            if (include_explored or name not in used) and name in catalog.schemas
         ]
         return {
             "items": entries[offset : offset + 3],
             "next_offset": offset + 3 if offset + 3 < len(entries) else None,
-            "total_unused": len(entries),
+            "total_unused": sum(name not in used for name in catalog.operations if name in catalog.schemas),
+            "all_permitted_remain_available": True,
             "optional": True,
             "feasibility": "Discoverable under current grants; current stock, consent, location and policy still need checking",
         }
+
+    def intention_awareness(self, current):
+        """Compare only agent-written structured coordinates with fresh Core position."""
+        world = current.get("world", {}) if isinstance(current, dict) else {}
+        world = world if isinstance(world, dict) else {}
+        position = world.get("position", {})
+        position = position if isinstance(position, dict) else {}
+        world_id = world.get("world_id")
+        raw = (self.store.state("working")["value"] or {}).get("intentions", {})
+        if not isinstance(raw, dict):
+            return []
+        items = []
+        active = [
+            (key, value)
+            for key, value in raw.items()
+            if isinstance(value, dict) and value.get("status") in ("open", "postponed")
+        ]
+        for key, intention in active[-3:]:
+            row = {"id": key, "status": intention["status"], "decision": "agent_only"}
+            target = intention.get("target")
+            if isinstance(target, dict) and {"world_id", "x", "y"} <= set(target):
+                row["target_coordinate"] = {k: target[k] for k in ("world_id", "x", "y")}
+                row["target_match"] = (
+                    (world_id == target["world_id"] and all(position[k] == target[k] for k in ("x", "y")))
+                    if world_id and all(type(position.get(k)) is int for k in ("x", "y"))
+                    else "current_position_unknown"
+                )
+            premise = intention.get("premise")
+            if isinstance(premise, dict) and {"world_id", "x", "y"} <= set(premise):
+                if world_id and all(type(position.get(k)) is int for k in ("x", "y")):
+                    row["premise_stale"] = world_id != premise["world_id"] or any(
+                        position[k] != premise[k] for k in ("x", "y")
+                    )
+                    if "version" in premise and type(position.get("version")) is int:
+                        row["premise_stale"] |= position["version"] != premise["version"]
+                else:
+                    row["premise_stale"] = "current_position_unknown"
+            revised = intention.get("revised_at")
+            if type(revised) in (int, float) and self.store.clock() >= revised:
+                row["days_since_revision"] = min(9999, int((self.store.clock() - revised) // 86400))
+            items.append(row)
+        return items
 
     def reflection(self):
         raw_intentions = (self.store.state("working")["value"] or {}).get("intentions", {})
@@ -228,17 +394,45 @@ class Development:
             "intentions": intentions,
         }
 
-    def frame(self, catalog):
+    def frame(self, catalog, current=None, social_tools=()):
         used = self.store.state("gcd_used_tools")["value"] or []
         groups = {}
         for name, (_, _, op) in catalog.operations.items():
-            if name not in used:
-                category = op.get("x-genesis-agent-tool", {}).get("capability", "core")
-                groups.setdefault(category, {"unused": 0, "example": name})["unused"] += 1
+            category = op.get("x-genesis-agent-tool", {}).get("capability", "core")
+            row = groups.setdefault(
+                category, {"available": 0, "explored": 0, "unexplored": 0, "example": name}
+            )
+            row["available"] += 1
+            row["explored" if name in used else "unexplored"] += 1
+        if social_tools:
+            groups["external_social"] = {
+                "available": len(social_tools),
+                "explored": "not_recorded",
+                "unexplored": "unknown",
+                "example": social_tools[0],
+                "optional": True,
+            }
+        observed = self.store.state("gcd_observation_digest")["value"] or {}
+        base_feedback = (self.store.state("activity_window")["value"] or {}).get("feedback", [])
+        last_action = ((self.store.state("activity_window")["value"] or {}).get("actions") or [{}])[-1]
+        acquired = self.store.state("gcd_last_knowledge")["value"] or {}
         return {
             "advisory_only": True,
-            "feedback": self.reflection()["feedback"],
-            "unused_capabilities": groups,
+            "feedback": [item for item in self.reflection()["feedback"] if item not in base_feedback],
+            "observation_feedback": {"type": observed["signal"], "consecutive_unchanged": observed["repeats"]}
+            if observed
+            else None,
+            "unused_capabilities": {
+                k: {"unused": v["unexplored"], "example": v["example"]}
+                for k, v in groups.items()
+                if isinstance(v["unexplored"], int) and v["unexplored"]
+            },
+            "capability_awareness": groups,
+            "intention_awareness": self.intention_awareness(current or {}),
+            "relevant_experience": self.relevant_experience(current or {}),
+            "knowledge_acquired": {"id": acquired["id"], "knowledge_class": acquired["knowledge_class"]}
+            if acquired and acquired.get("receipt_id") == last_action.get("memory_id")
+            else None,
             "optional_tools": "gcd help/reflect/opportunities/experiment/revise_intention/exchange; taking no action is valid",
         }
 
@@ -258,8 +452,8 @@ class Development:
             fields(args, ())
             return self.reflection()
         if action == "opportunities":
-            fields(args, ("offset",))
-            return self.opportunities(catalog, args.get("offset", 0))
+            fields(args, ("offset", "include_explored"))
+            return self.opportunities(catalog, args.get("offset", 0), args.get("include_explored", False))
         if action in ("knowledge", "exchange"):
             fields(args, ("id", "after"))
             if "id" not in args:
@@ -411,10 +605,58 @@ class Development:
                 "status": plan["status"],
                 "outcome": plan["outcome"],
             }
+        if action == "create_intention":
+            fields(
+                args, ("summary", "expected_version", "target", "premise"), ("summary", "expected_version")
+            )
+            summary = text(args["summary"], 500)
+            if type(args["expected_version"]) is not int or args["expected_version"] < 0:
+                raise ValueError("An exact working-state version is required")
+            target = location(args["target"]) if "target" in args else None
+            premise = location(args["premise"]) if "premise" in args else None
+            with self.store.transaction() as conn:
+                self.store._owner(conn)
+                working = dict(self.store.state("working")["value"] or {})
+                existing = working.get("intentions", {})
+                if not isinstance(existing, dict):
+                    raise TypeError(
+                        "Read and preserve unstructured intentions before adding a structured one"
+                    )
+                intentions = dict(existing)
+                if (
+                    sum(
+                        isinstance(v, dict) and v.get("status") in ("open", "postponed")
+                        for v in intentions.values()
+                    )
+                    >= 12
+                ):
+                    raise CapacityError("Revise retained intentions before adding more")
+                key = self.store._put(
+                    conn,
+                    "working",
+                    summary,
+                    intention="open",
+                    details={"gcd_intention": 1, "creation_id": uuid.uuid4().hex},
+                )
+                item = {
+                    "memory_id": key,
+                    "summary": summary,
+                    "status": "open",
+                    "origin": "explicit_current_agent_write",
+                    "revised_at": self.store.clock(),
+                }
+                if target is not None:
+                    item["target"] = target
+                if premise is not None:
+                    item["premise"] = premise
+                intentions[key] = item
+                working["intentions"] = intentions
+                version = self.store._set_state(conn, "working", working, args["expected_version"])
+            return {"id": key, "working_version": version, "status": "open", "action_executed": False}
         if action == "revise_intention":
             fields(
                 args,
-                ("id", "expected_version", "status", "summary", "reason"),
+                ("id", "expected_version", "status", "summary", "reason", "target", "premise"),
                 ("id", "expected_version", "status"),
             )
             if args["status"] not in ("open", "postponed", "resolved", "abandoned"):
@@ -426,9 +668,18 @@ class Development:
                 intentions = dict(working.get("intentions", {}))
                 if args["id"] not in intentions:
                     raise ValueError("Only currently retained self-chosen intentions can be revised")
+                if not isinstance(intentions[args["id"]], dict):
+                    raise TypeError("Unstructured intention must be preserved; use versioned state tools")
                 item = {**intentions[args["id"]], "status": args["status"]}
                 if "summary" in args:
                     item["summary"] = text(args["summary"], 500)
+                for field in ("target", "premise"):
+                    if field in args:
+                        if args[field] is None:
+                            item.pop(field, None)
+                        else:
+                            item[field] = location(args[field])
+                item["revised_at"] = self.store.clock()
                 key = self.store._put(
                     conn,
                     "working",

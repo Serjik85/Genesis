@@ -144,6 +144,7 @@ LOCAL_TOOLS = [
                     "evaluate",
                     "experiment_status",
                     "revise_intention",
+                    "create_intention",
                     "exchange",
                 ],
             },
@@ -483,6 +484,7 @@ class CognitiveRuntime:
             working = self.store.state("working")
             private_identity = self.store.state("identity")
             current = self.observation(agent)
+            self.development.observe({"world": current})
             position = current.get("position", {})
             recalled = self.recall.select(
                 world_id=current.get("world_id", "main"),
@@ -490,7 +492,8 @@ class CognitiveRuntime:
                 y=position.get("y"),
                 exclude_positions=True,
             )
-            agent.tools = self.tools() + social_tools(agent)
+            social = social_tools(agent)
+            agent.tools = self.tools() + social
             try:
                 context = self.builder.build(
                     identity={
@@ -516,7 +519,11 @@ class CognitiveRuntime:
                     recollections=recalled,
                     catalog=agent.capabilities.get("available", []),
                     tools=agent.tools,
-                    development=self.development.frame(self.catalog),
+                    development=self.development.frame(
+                        self.catalog,
+                        {"world": current},
+                        [item["function"]["name"] for item in social],
+                    ),
                 )
             except ContextBudgetExceeded:
                 agent.log("GCME essential context exceeds budget; inference deferred without dropping goals")
