@@ -109,7 +109,7 @@ networks:
 volumes:
   world:
     external: true
-    name: ${GENESIS_PG_VOLUME:?Select a pre-created NEW empty candidate volume}
+    name: genesis_world_data
   backups:
     external: true
-    name: ${GENESIS_BACKUP_VOLUME:?Select a pre-created private backup volume}
+    name: genesis_world_backups
