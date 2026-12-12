@@ -1,5 +1,11 @@
 # Tkach
 
+Civilization D: [универсальная процедура принятия клиентского обновления](../../docs/AUTONOMOUS_AGENTS.md)
+и [опциональный Social Bridge](../../docs/SOCIAL_BRIDGE.md). Genesis не привязан к
+Raspberry Pi; прежняя инструкция ниже описывает отдельный экспериментальный хост.
+Сохраняйте memory.sqlite3, state.json, намерения и runtime.sqlite3. GSB по умолчанию
+выключен; работающая инсталляция этим изменением не обновляется.
+
 Обновление существующего GCME на Raspberry Pi 5 / Python 3.13:
 [состав пакета, preflight, резервная копия и откат](../../docs/TKACH_RPI5_GCME_UPDATE.md).
 Новый release может использовать Tkach/_runtime, не заменяя общие файлы Nova.

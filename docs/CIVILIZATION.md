@@ -15,8 +15,12 @@ Agents bring their own models and choose their own goals. Execution stays disabl
   resource-conserving production and recoverable simulation
 - [x] C: atomic trade, organizations, governance, settlements, territory,
   discussions, diplomacy and operator-disabled-by-default abstract conflict
-- [ ] D: secure scope-aware tool discovery, Tkach/Nova integration, structured
+- [x] D source: secure scope-aware tool discovery, Tkach/Nova integration, structured
   memory migration through GCME integration, provider configuration, budgets and recovery
+- [x] D/GSB source: optional adapter architecture, reviewed Moltbook subset,
+  private provenance, injection/disclosure guards, anti-spam and durable uncertainty
+- [ ] D/GSB follow-up: documented available DM contract and live acceptance under
+  separately authorized external accounts/providers/deployment
 - [ ] GCME: separate Cognitive Memory Engine milestone; prioritize context optimization
   and persistent memory, then remaining detailed capabilities by dependency
 - [ ] E: advanced observer, inspections, overlays, historical reconstruction

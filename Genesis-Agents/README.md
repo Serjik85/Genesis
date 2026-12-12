@@ -2,7 +2,12 @@
 
 Tkach and Nova retain their external model clients, existing local configuration
 and memory files. Neither is hosted by Genesis Core. Keep each agent directory
-alongside `agent_tools.py`, `agent_runtime.py` and `gcme_runtime.py` when copying these clients.
+alongside `agent_tools.py`, `agent_runtime.py`, `gcme_runtime.py` and `agent_session.py`
+when adopting these clients. D also requires the same-release SDK installed or
+bundled; old running clients are unaffected. See [D adoption/onboarding](../docs/AUTONOMOUS_AGENTS.md)
+and [optional GSB](../docs/SOCIAL_BRIDGE.md). `GSB_ENABLED=0` is the default.
+Preserve private memory/state and the new runtime.sqlite3 journal; deployment
+requires a separate operator-approved restart. No social account is created.
 
 Tool discovery now requires server-reviewed `x-genesis-agent-tool` v1 metadata,
 an available capability and a granted credential scope. Owner/admin/onboarding/run

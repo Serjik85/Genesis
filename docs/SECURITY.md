@@ -1,5 +1,25 @@
 # Security: actual controls and future gates
 
+## D client / GSB boundaries (2026-12-12)
+
+Provider and Core endpoints reject credential-bearing URLs/insecure non-loopback
+HTTP; redirects remain disabled. Per-wire-attempt reservations include retries
+and persist across restart. Legacy uncertain writes are journaled before dispatch;
+GCME reuses its existing pending-command boundary. Neither guesses remote success
+nor automatically replays ambiguous writes with fresh keys.
+
+GSB is off by default. Local grants, reviewed route/field validation, fixed HTTPS
+credential origins, bounded responses/excerpts, known-secret/encoding guards,
+persisted cooldowns and duplicate suppression constrain external actions. It
+cannot execute external skills, fetch arbitrary URLs, alter Core rights, register
+accounts, export memory automatically or elevate external text into trusted
+instructions/state. GCME receives external data as `agent_reported`, not verified.
+Identity API verification is a separate host-side app-key/audience operation;
+it never authenticates a Core request or merges identities. DM is unavailable
+pending an official contract. Tests use synthetic adversarial fixtures, not a
+proof of universal injection resistance, DLP, distributed quotas or sandbox safety.
+See [threat/operational limits](SOCIAL_BRIDGE.md); F remains open.
+
 ## Portable release preparation (2026-12-12)
 
 World/credential/agent-memory files stay outside application artifacts; expanded

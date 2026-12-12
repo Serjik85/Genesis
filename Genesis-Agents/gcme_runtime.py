@@ -7,6 +7,7 @@ import time
 import uuid
 
 from agent_runtime import compact_result, normalize_calls
+from agent_session import CycleDeferred, prepare, social_call, social_tools
 from agent_tools import discover_tools, validate
 
 
@@ -24,11 +25,7 @@ def discover(agent):
     identity = agent.request(agent.genesis, "GET", "/v1/me")
     signature = json.dumps([caps, {k: identity.get(k) for k in ("id", "status", "scopes")}], sort_keys=True)
     now = time.monotonic()
-    if (
-        not active
-        or getattr(agent, "_schema_expires", 0) <= now
-        or getattr(agent, "_scope_signature", None) != signature
-    ):
+    if getattr(agent, "_schema_expires", 0) <= now or getattr(agent, "_scope_signature", None) != signature:
         agent.spec = agent.request(agent.genesis, "GET", "/openapi.json")
         agent._schema_expires = now + 300
     agent._scope_signature = signature
@@ -43,6 +40,9 @@ def discover(agent):
         agent.tools = agent._gcme.tools()
     else:
         agent.tools = schemas
+    prepare(agent)
+    if not active:
+        agent.tools += social_tools(agent)
 
 
 def schema(name, description, properties, required=()):
@@ -258,6 +258,8 @@ class CognitiveRuntime:
             if index >= 8:
                 raise ValueError("At most eight calls per response")
             name, args = call["function"]["name"], json.loads(call["function"]["arguments"])
+            if name in ("gsb_catalog", "gsb_call"):
+                return social_call(agent, name, args)
             local = next((t for t in LOCAL_TOOLS if t["function"]["name"] == name), None)
             if local:
                 validate(args, local["function"]["parameters"])
@@ -288,6 +290,7 @@ class CognitiveRuntime:
             if (
                 pending_key
                 and isinstance(error, RuntimeError)
+                and not isinstance(error, CycleDeferred)
                 and (status is None or status >= 500 or status == 408)
             ):
                 pending_key = None  # Retain an ambiguous command for explicit reconciliation.
@@ -429,7 +432,7 @@ class CognitiveRuntime:
                 y=position.get("y"),
                 exclude_positions=True,
             )
-            agent.tools = self.tools()
+            agent.tools = self.tools() + social_tools(agent)
             try:
                 context = self.builder.build(
                     identity={

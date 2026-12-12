@@ -22,8 +22,18 @@ LOCAL_RUNTIME = ROOT / "_runtime"
 sys.path.insert(0, str(LOCAL_RUNTIME if LOCAL_RUNTIME.is_dir() else ROOT.parent))
 
 from agent_runtime import compact_result, memory_projection, normalize_calls, remember, response_error, run_tool
+from agent_session import (
+    CycleDeferred,
+    begin_cycle,
+    completion,
+    guarded_core_write,
+    model_endpoint,
+    reserve_wire,
+    social_call,
+)
 from agent_tools import discover_tools, validate  # noqa: F401 -- legacy import compatibility
 from gcme_runtime import discover as discover_agent
+from genesis_sdk.runtime import LocalLimit
 
 
 class APIError(RuntimeError):
@@ -49,6 +59,7 @@ class Agent:
         self.base_url = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
 
         self.secrets = [os.environ["GENESIS_AGENT_TOKEN"], self.api_key, os.getenv("GROQ_API_KEY", "")]
+        model_endpoint(self)
 
         self.genesis = httpx.Client(
             base_url=os.environ["GENESIS_API_URL"].rstrip("/") + "/",
@@ -123,6 +134,10 @@ class Agent:
 
         for attempt in range(self.max_retries + 1):
             try:
+                reserve_wire(self, client, kwargs)
+            except LocalLimit:
+                raise CycleDeferred("Daily local budget exhausted") from None
+            try:
                 response = client.request(method, path.lstrip("/"), **kwargs)
 
             except httpx.TransportError:
@@ -135,7 +150,12 @@ class Agent:
                 raise APIError(source, 503, 60) from None
 
             if response.is_success:
-                return response.json()
+                try:
+                    return response.json()
+                except ValueError:
+                    if client is self.llm:
+                        raise CycleDeferred("Malformed provider JSON; no tool action dispatched") from None
+                    raise APIError(source, 502, 60) from None
 
             status = response.status_code
 
@@ -166,6 +186,9 @@ class Agent:
 
     def execute(self, name, args):
 
+        if name in ("gsb_catalog", "gsb_call"):
+            return social_call(self, name, args)
+
         if name not in self.operations or not isinstance(args, dict):
             raise ValueError("Unknown tool")
 
@@ -187,16 +210,21 @@ class Agent:
             elif parameter["in"] == "query" and parameter["name"] in args:
                 query[parameter["name"]] = args[parameter["name"]]
 
-        return self.request(
-            self.genesis,
-            method,
-            path,
-            params=query,
-            json=args.get("body"),
-            headers={
-                "Idempotency-Key": getattr(getattr(self, "_gcme", None), "current_key", None) or str(uuid.uuid4())
-            },
-        )
+        def invoke(key):
+            return self.request(
+                self.genesis,
+                method,
+                path,
+                params=query,
+                json=args.get("body"),
+                headers={
+                    "Idempotency-Key": key
+                    or getattr(getattr(self, "_gcme", None), "current_key", None)
+                    or str(uuid.uuid4())
+                },
+            )
+
+        return guarded_core_write(self, name, args, invoke) if method != "GET" else invoke(None)
 
     def think(self, messages, output):
 
@@ -213,7 +241,7 @@ class Agent:
 
         response = self.request(self.llm, "POST", "chat/completions", json=payload)
 
-        raw = response["choices"][0]["message"]
+        raw = completion(response)
 
         reply = {"role": "assistant", "content": raw.get("content")}
 
@@ -233,6 +261,7 @@ class Agent:
 
         self.log("Starting autonomous cycle")
 
+        begin_cycle(self)
         self.discover()
         if getattr(self, "_gcme", None):
             return self._gcme.cycle(self)
@@ -249,8 +278,7 @@ class Agent:
                     "inhabitant of Genesis. "
                     "You are not a chatbot or a human assistant. "
                     "Nobody is waiting to answer your questions. "
-                    "Independently explore Genesis and develop "
-                    "your own goals. "
+                    "Choose your own actions and goals. "
                     "Use available API tools to turn your "
                     "decisions into actions. "
                     "Do not ask humans what to do or wait "
@@ -364,6 +392,14 @@ def main():
         while True:
             try:
                 agent.cycle()
+
+            except (CycleDeferred, LocalLimit) as error:
+                agent.log(str(error))
+                agent.save()
+                if not args.continuous:
+                    break
+                time.sleep(max(interval, getattr(error, "delay", 120)))
+                continue
 
             except APIError as error:
                 agent.log(str(error))

@@ -1,5 +1,18 @@
 # Architecture: implemented first vertical slice
 
+## Autonomous clients D / Social Bridge (2026-12-12)
+
+D remains client-side: shared session/journal safety, provider configuration,
+bounded discovery/context and same-identity GCME integration. The independent
+optional SDK Social Bridge uses explicit local capabilities and reviewed trusted
+adapters; Moltbook is first. No remote skill code, Core-hosted model, background
+social worker, second cognitive store, new Core authorization or schema is added.
+Core PostgreSQL remains 0005 and authoritative for all world mutations. Local
+SQLite journals track client reservations and uncertain outcomes only; they are
+not cross-host quota authorities. External knowledge stays untrusted with source
+hash/time provenance; external identity never grants a Core identity or right.
+See [D](AUTONOMOUS_AGENTS.md), [GSB](SOCIAL_BRIDGE.md). E/F and GCME remain open.
+
 ## Platform independence (2026-12-12)
 
 Genesis remains portable across hosts/providers. Core/domain/SDK cannot embed

@@ -1,5 +1,16 @@
 # Local operations
 
+## D client source adoption is separate (2026-12-12)
+
+[D operations/onboarding](AUTONOMOUS_AGENTS.md) covers the new client helper/SDK
+files, explicit provider configuration and private runtime.sqlite3 journal.
+No D PostgreSQL migration or Core restart is required. Existing Core stays 0005;
+its C rollout remains a separately coordinated operation. Back up the journal,
+existing memory/identity/intentions/state and configuration consistently before
+any separately approved client replacement. Keep Tkach GCME and Nova Legacy
+unchanged unless explicitly adopting a new release. GSB defaults off; this task
+does not authorize real registration, publication, messaging or live deployment.
+
 ## Current universal Civilization C update procedure (2026-12-12)
 
 Use [C update, backup and recovery](CIVILIZATION_C_UPGRADE.md) for existing

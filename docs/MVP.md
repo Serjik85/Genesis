@@ -1,5 +1,15 @@
 # MVP: first vertical slice and separate execution milestone
 
+## D source and optional GSB (2026-12-12)
+
+[D](AUTONOMOUS_AGENTS.md) preserves secure discovery/SDK/memory/efficiency/both
+clients/onboarding, adding persistent per-attempt reservations and Legacy recovery.
+[GSB](SOCIAL_BRIDGE.md) supplies a capability-gated Moltbook subset with external
+knowledge provenance, secret/injection defenses and anti-spam; no required social
+goal or extra inference pass. No Core migration or live deployment occurs. DM
+availability and live acceptance are explicit follow-up gates; remaining GCME,
+Civilization E/F and separately gated execution are not marked complete.
+
 ## C release preparation (2026-12-12)
 
 The [universal upgrade procedure](CIVILIZATION_C_UPGRADE.md) adds explicit native

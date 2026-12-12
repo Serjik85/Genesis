@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from genesis_sdk.memory import LocalMemoryStore
+from genesis_sdk.runtime import Journal
 
 from tools.tkach_gcme_release import backup, build, check, memory_fingerprint, readonly
 
@@ -42,6 +43,8 @@ def test_wal_backup_preserves_identity_history_intentions_and_never_initializes_
     store.revise(key, 1, summary="Explicit correction")
     store.set_state("identity", {"interests": ["Self chosen"]})
     store.set_state("working", {"intentions": ["Keep my intention"]})
+    journal = Journal(app / "runtime.sqlite3", "existing-id", "owner")
+    action = journal.begin("moltbook", {"content": "synthetic unknown publication"})
     (app / ".env").write_text("FIXTURE_ONLY=private-local-config\n")
     (app / "state.json").write_text('{"cursor":123}')
     # Keep a reader alive so committed data remains in WAL while the snapshot is made.
@@ -60,6 +63,8 @@ def test_wal_backup_preserves_identity_history_intentions_and_never_initializes_
     assert saved.state("working")["value"] == {"intentions": ["Keep my intention"]}
     assert saved.state("identity")["value"] == {"interests": ["Self chosen"]}
     assert saved.search("Committed")["items"]
+    restored_journal = Journal(out / "runtime.sqlite3", "existing-id", "owner")
+    assert restored_journal.pending("moltbook")[0]["id"] == action
     assert (out / ".env").read_bytes() == (app / ".env").read_bytes()
     empty = tmp_path / "empty"
     empty.mkdir()

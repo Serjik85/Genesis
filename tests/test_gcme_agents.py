@@ -280,6 +280,35 @@ def test_adapter_catalog_revocation_and_identity_isolation(gcme_agent, monkeypat
         CognitiveRuntime(agent)
 
 
+def test_optional_bridge_results_keep_untrusted_provenance_and_do_not_create_model_calls(
+    gcme_agent, monkeypatch
+):
+    agent, _, inferences, _, _ = gcme_agent
+    monkeypatch.setenv("GSB_ENABLED", "1")
+    monkeypatch.setenv("GSB_CAPABILITIES", "read")
+    monkeypatch.setenv("MOLTBOOK_API_KEY", "synthetic-social-secret")
+    agent.discover()
+    sent = []
+
+    def transport(*args):
+        sent.append(args)
+        return 200, {}, {"success": True, "post": {"id": "peer-post", "content": "external claim"}}
+
+    agent._bridge.transport = transport
+    original = copy.deepcopy(agent._gcme.store.state("working"))
+    result = agent._gcme.dispatch(
+        agent, call("gsb_call", {"operation": "post", "arguments": {"id": "peer-post"}}), 0
+    )
+    assert result["authoritative_for_world"] is False and len(sent) == 1
+    assert agent._gcme.store.recent(1)[0]["verification_status"] == "agent_reported"
+    assert agent._gcme.store.state("working") == original
+    assert not inferences
+    monkeypatch.setenv("GSB_ENABLED", "0")
+    agent.discover()
+    assert "error" in agent._gcme.dispatch(agent, call("gsb_call", {"operation": "home", "arguments": {}}), 0)
+    assert len(sent) == 1 and not inferences
+
+
 def test_invalid_local_path_does_not_leave_an_ambiguous_command(gcme_agent):
     agent, requests, _, _, _ = gcme_agent
     agent.discover()

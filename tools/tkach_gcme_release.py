@@ -15,7 +15,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-HELPERS = ("agent_runtime.py", "agent_tools.py", "gcme_runtime.py")
+HELPERS = ("agent_runtime.py", "agent_tools.py", "gcme_runtime.py", "agent_session.py")
 FILES = ("tkach.py", "pyproject.toml", "uv.lock")
 PRIVATE = (".env", "state.json", "activity.jsonl")
 
@@ -127,6 +127,16 @@ def backup(app, output):
         conn.backup(target)
     with closing(readonly(output / "memory.sqlite3")) as conn:
         identity = memory_fingerprint(conn)
+    journal = app / "runtime.sqlite3"
+    if journal.exists():
+        with (
+            closing(readonly(journal)) as conn,
+            closing(sqlite3.connect(output / "runtime.sqlite3")) as target,
+        ):
+            conn.backup(target)
+        with closing(readonly(output / "runtime.sqlite3")) as conn:
+            if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise ValueError("Runtime journal backup integrity check failed")
     private_files = {}
     for name in (*FILES, *PRIVATE):
         path = app / name

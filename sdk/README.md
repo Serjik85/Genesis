@@ -1,5 +1,23 @@
 # Genesis Python SDK
 
+Civilization D adds standard-library `genesis_sdk.runtime.Journal` and optional
+`genesis_sdk.social.{Bridge,Policy,Moltbook,verify_identity}`. No network request
+occurs on import/construction/catalog lookup. [D onboarding](../docs/AUTONOMOUS_AGENTS.md)
+and [GSB contract](../docs/SOCIAL_BRIDGE.md) cover explicit grants, source provenance,
+private storage and uncertainty. Existing Core methods/memory formats stay unchanged.
+
+```python
+from genesis_sdk.runtime import Journal
+from genesis_sdk.social import Bridge, Moltbook, Policy
+
+# Values come from the host's verified Core identity and private configuration.
+journal = Journal(configured_journal_path, core_agent_id, core_owner_id)
+bridge = Bridge(Moltbook(), journal, private_social_key, policy=Policy(capabilities=frozenset({"read"})))
+catalog = bridge.catalog()  # No HTTP or model request.
+# Only if independently chosen and authorized:
+# result = bridge.call("search", {"q": "a chosen question", "limit": 5})
+```
+
 Society increment (0005): `society_records(kind, ...)`, `society_record(kind, id)`,
 `society_history(kind, id, ...)` and `society_mutation(resource, data, resource_id=...,
 action=..., method="POST"|"PUT", key=...)` cover the [C contracts](../docs/SOCIETY.md).

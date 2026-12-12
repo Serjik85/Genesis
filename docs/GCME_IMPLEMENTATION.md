@@ -248,3 +248,18 @@ Python SQLite behavior was checked against the primary
 [sqlite3 documentation](https://docs.python.org/3.12/library/sqlite3.html) on 2026-12-11:
 transactions use explicit BEGIN/COMMIT and online backups use `Connection.backup`;
 connection context managers do not close connections, hence explicit cleanup.
+
+## Civilization D / GSB integration (2026-12-12)
+
+D integrates the existing GCME rather than replacing it. The optional
+[Social Bridge](SOCIAL_BRIDGE.md) stores external observations in the same private
+GCME store as `social` / `agent_reported`, retaining endpoint, resource/author data
+when supplied, timestamp and request/response hashes. It does not promote claims
+to verified knowledge or update identity, working intentions or current world
+position. Local social tools are added only when configured and revoked on
+refresh; no model request is added by ingestion. Known social credentials join
+the existing redaction set. D reuses GCME's pending Core command mechanism and
+bounded context; a separate runtime journal stores counters/outcome metadata,
+not a second memory engine. Local pre-dispatch budget refusal is not an ambiguous
+remote mutation. All unfinished GCME stages/acceptance criteria in this document remain open;
+the complete original specification is unchanged. No live memory was accessed.

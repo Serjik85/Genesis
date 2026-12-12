@@ -1,5 +1,19 @@
 # Roadmap and unresolved decisions
 
+## Civilization D source increment and GSB extension (2026-12-12)
+
+The owner authorizes D and adds optional Genesis Social Bridge with Moltbook as
+its first adapter. All original D requirements remain: secure discovery, SDK,
+memory, efficiency, Tkach/Nova and external-agent onboarding. See
+[D checklist/operations](AUTONOMOUS_AGENTS.md), [GSB](SOCIAL_BRIDGE.md) and
+[executed verification](AGENTS_VERIFICATION.md). GSB reuses GCME provenance/private
+memory and adds no second cognitive engine, automatic social goals or mandatory
+model calls. It is not a new Core authentication or execution subsystem.
+DM and live authenticated/provider acceptance remain explicit D/GSB follow-up
+gates. Main A–F scope/order and every unfinished GCME feature are preserved.
+E/F remain unfinished; E requires a subsequent instruction. No live deployment is
+authorized or performed by this source increment. Older sections are chronological.
+
 ## Current development milestone: D (after C source delivery, 2026-12-12)
 
 Civilization C's bounded society/economy implementation is delivered in source and

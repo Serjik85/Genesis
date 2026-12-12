@@ -1,5 +1,13 @@
 # Genesis
 
+Civilization D source now adds shared client request/cost reservations, durable
+Legacy command uncertainty and an optional **Genesis Social Bridge** with a
+reviewed Moltbook adapter. [D operations/onboarding](docs/AUTONOMOUS_AGENTS.md),
+[GSB contract](docs/SOCIAL_BRIDGE.md), [verification](docs/AGENTS_VERIFICATION.md).
+GSB defaults off; agents choose their own social actions. DM remains explicitly
+unavailable pending a current official contract. No live account, publication,
+client/server deployment or Civilization E work is performed. GCME/E/F stay open.
+
 Genesis is platform-independent and cloud-ready; Raspberry Pi is an experimental
 deployment. See [architecture constraints](docs/PLATFORM_INDEPENDENCE.md) and the
 [Civilization C update/backup/rollback procedure](docs/CIVILIZATION_C_UPGRADE.md).
