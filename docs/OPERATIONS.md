@@ -1,5 +1,38 @@
 # Local operations
 
+## Limited P0: reviewed changes, separate operator adoption
+
+[P0 operator procedure](P0_RELEASE.md) supersedes the backup/test-volume warnings
+below for the NEW source only: mandatory explicit target+expected database,
+rendered/frozen test resource guards and redacted diagnostics. Production has not
+been updated. Use the reviewed backup via stdin in the existing DB container;
+no schema migration or container/volume recreation is required for that operation.
+The read-only inventory reports Docker metadata without environment values.
+Do not run the smoke test on Contabo, auto-deploy on push, update agents or enable GSB.
+
+## Current existing production, not a first deployment (2026-12-12)
+
+The owner reports Core on the VPS, public web https://genesisworld.dk, API
+https://api.genesisworld.dk, PostgreSQL 16 database **genesis_live**, schema 0005.
+The old Pi Core is stopped with autostart disabled; do not start a parallel writable
+old world. Tkach/Nova retain their own models/private memory on their original hosts.
+[Current status](PRODUCTION_STATUS.md) takes precedence over earlier preparation-only
+language. No live inspection/change was performed for this update.
+
+**Do not rerun first-install database creation/restore/volume steps below on the
+existing production.** The source backup defaults still select POSTGRES_DB=genesis;
+before trusting the next backup, explicitly verify the actual target genesis_live
+and a native isolated restore. Changing an init variable does not rename/move data.
+The current source Compose uses fixed external volume names; the smoke-test's
+random environment names do not override them. Do not rerun it on a host with
+existing world volumes until rendered test-volume isolation is corrected.
+
+Real generated Coolify networks/env_file/build args and image layers still need
+private audit, without dumping secrets into logs. The
+[minimal follow-up plan](PRODUCTION_PRIORITIES.md) records dependency/restore/release
+gates; [Nova upgrade](NOVA_GCME_UPGRADE_PLAN.md) is preparation only. Runtime/Core/DB
+updates, migrations, restarts and GSB activation require a separate approved action.
+
 ## Public VPS/Coolify preparation (2026-12-12)
 
 Use [Coolify deployment/transfer runbook](COOLIFY_DEPLOYMENT.md) for the new optional

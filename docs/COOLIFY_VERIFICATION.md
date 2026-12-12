@@ -1,5 +1,25 @@
 # Coolify public-hosting preparation: verification
 
+Current P0 follow-up: [native reproduction, corrected container test and targeted
+regressions](P0_VERIFICATION.md) supersede the unresolved-cause/test-isolation
+statements below for the NEW local code. The old published run remains a failure;
+no production update or new ARM64 CI result is inferred from local AMD64 success.
+
+## Subsequent production report and published CI (2026-12-12)
+
+The owner now reports successful VPS deployment and existing-client authorization;
+[current source/production status](PRODUCTION_STATUS.md) records the exact evidence
+boundary. This does not retroactively change the historical local results below.
+
+Read-only inspection of [CI run 13](https://github.com/Serjik85/Genesis/actions/runs/48999402169)
+for source 0215094 shows **overall failure on AMD64 and ARM64**: 280 pytest cases,
+Ruff, eight UI tests, native PG restore and Core container/readiness passed, but
+the Coolify rehearsal failed at `docker compose run ... gateway -t`. The wrapper
+hides the original stderr, so the exact cause is unconfirmed. Source inspection
+also found fixed external volume names conflicting with the smoke's random env
+overrides. Test isolation must be repaired/validated before another container run.
+No CI rerun, new full test suite or production probe was performed in this docs task.
+
 Date: 2026-12-12. Host: Windows AMD64, Python **3.13.18**, PostgreSQL **16.16**.
 Dependencies use committed locks; no dependency was added/upgraded. Tests used
 new random databases on a freshly initialized, disposable PostgreSQL cluster.

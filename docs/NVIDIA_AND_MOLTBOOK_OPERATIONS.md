@@ -1,5 +1,22 @@
 # NVIDIA budgets and an existing Moltbook account
 
+## Current operator observations, not new configuration (2026-12-12)
+
+Tkach is reported on GCME/GCD with GSB disabled, with daily model reservation
+limit 20 000 000, working recovery from NVIDIA 429 and roughly 4000–5000 provider
+tokens/request. Nova remains Legacy, roughly 16000 tokens/request. Both are reported
+to use NVIDIA Nemotron 3.5 Lightning 30B A3B. Preserve the actual tested model/key;
+this document does not set or switch them. No private provider settings were read.
+
+These observations compare different agents, not identical workloads. Reservation
+units are serialized UTF-8 bytes plus requested output, not measured provider tokens;
+the 20-million limit cannot be divided by those observed token counts for a 24/7
+capacity guarantee. Review all scope/cycle caps before choosing Nova's settings,
+and account for shared provider demand if both clients use one NVIDIA account.
+The examples below remain examples, not deployed values. Moltbook activation remains
+optional and separately authorized. [Current status](PRODUCTION_STATUS.md),
+[Nova plan](NOVA_GCME_UPGRADE_PLAN.md).
+
 Reviewed 2026-12-12. These are operator-selected deployment settings, not live
 configuration changes. No authenticated provider/social call or publication was
 performed. Use with [Core + Tkach upgrade](D_GCD_GSB_UPGRADE.md).

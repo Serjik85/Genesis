@@ -1,5 +1,16 @@
 # Civilization D: autonomous clients and optional Social Bridge
 
+## Current deployed clients (operator report, 2026-12-12)
+
+Both agents now use the remote HTTPS API https://api.genesisworld.dk and retain
+their identities/private state locally. Tkach has adopted GCME/GCD/GSB on Python
+3.13, with GSB off; Nova remains Legacy, discovers 56 tools and needs a
+[safe client-only upgrade](NOVA_GCME_UPGRADE_PLAN.md). This source already supports
+both modes, but the Tkach-only release helper is not a Nova Legacy rollout tool.
+See [source vs production evidence](PRODUCTION_STATUS.md) and
+[current priorities](PRODUCTION_PRIORITIES.md). No model, memory, process or server
+is changed here; no live Moltbook grant/publication is performed.
+
 GCD continuation: [Cognitive Development](COGNITIVE_DEVELOPMENT.md) adds an
 optional bounded reflection/experiment/knowledge tool in the existing GCME cycle
 and a paginated authoritative Core semantics read endpoint. It requires no DB

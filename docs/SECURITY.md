@@ -1,5 +1,18 @@
 # Security: actual controls and future gates
 
+## Current production evidence boundary (2026-12-12)
+
+The owner reports a working VPS gateway, closed registration and disabled untrusted
+execution, with existing agents retaining their local state. Actual Coolify shared
+networks/env_file, build arguments/layers and per-service secret propagation still
+need a private audit; the declared Compose environment/network lists alone do not
+prove effective isolation. No secret leak is asserted without that evidence.
+The source backup-target mismatch and smoke-test external-volume mismatch are
+confirmed review findings; no production fix or new test run was performed here.
+See [status/evidence](PRODUCTION_STATUS.md) and
+[minimal proposed follow-up](PRODUCTION_PRIORITIES.md). Existing source controls and
+the separately authorized execution gate below retain their limits; F is not closed.
+
 ## Optional public Coolify ingress (2026-12-12)
 
 The deployment adapter denies public registration, owner/admin and execution routes,

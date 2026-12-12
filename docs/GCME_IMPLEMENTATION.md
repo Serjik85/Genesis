@@ -1,5 +1,14 @@
 # GCME implementation and acceptance
 
+## Current production adoption report (2026-12-12)
+
+The owner reports Tkach on Python 3.13 GCME + GCD + GSB with its original private
+SQLite/state retained; GSB remains disabled. Nova is still Legacy and needs a
+[separately prepared transition](NOVA_GCME_UPGRADE_PLAN.md). Installation and observed
+context reduction do not close every memory/calibration/behavior/retention acceptance
+item below. [Current evidence and roadmap](PRODUCTION_STATUS.md). No live memory,
+identity or runtime is changed by this documentation update.
+
 Existing Tkach operational preparation (2026-12-12):
 [Core + Tkach D/GCD/GSB update](D_GCD_GSB_UPGRADE.md) preserves the complete existing
 SQLite memory, identity, intentions, history and pending-command journal. Nova

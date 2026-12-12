@@ -1,5 +1,16 @@
 # Civilization D + GCD + GSB: safe Core and Tkach update
 
+## Current adoption report (2026-12-12)
+
+The owner reports Core already on VPS PostgreSQL 16 / **genesis_live** / schema
+0005, with API https://api.genesisworld.dk, and Tkach already on GCME/GCD/GSB with
+GSB off. Do not repeat this historical first-adoption procedure on the live world.
+See [current production/source evidence](PRODUCTION_STATUS.md) and
+[next-update gates](PRODUCTION_PRIORITIES.md). Nova is still Legacy: its
+[separate transition plan](NOVA_GCME_UPGRADE_PLAN.md) requires Nova-only packaging
+and Legacy pending/intentions verification; this Tkach-only helper is not its
+ready-made deployment tool. This documentation update performs no adoption/restart.
+
 Prepared 2026-12-12. This is an operator procedure, **not an executed deployment**.
 Nova remains on its current Legacy entrypoint, helpers, interpreter, configuration
 and private state. No account registration, publication, paid inference, live data

@@ -17,6 +17,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from tools.container_checks import check_rendered, diagnostic, owned_volume
+from tools.production_inspect import collect
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -48,18 +51,23 @@ def main():
         GENESIS_NGINX_IMAGE="nginx:stable-alpine",
         GENESIS_POSTGRES_IMAGE="postgres:16",
         GENESIS_DB_BOOTSTRAP_PASSWORD=secrets.token_hex(24),
-        GENESIS_DATABASE_URL=f"postgresql://genesis_runtime:{runtime_password}@db:5432/genesis",
-        GENESIS_MIGRATION_DATABASE_URL=f"postgresql://genesis_migrator:{migration_password}@db:5432/genesis",
+        GENESIS_DATABASE_URL=f"postgresql://genesis_runtime:{runtime_password}@db:5432/genesis_live",
+        GENESIS_MIGRATION_DATABASE_URL=f"postgresql://genesis_migrator:{migration_password}@db:5432/genesis_live",
+        GENESIS_BACKUP_DATABASE="genesis_live",
+        GENESIS_BACKUP_EXPECTED_DATABASE="genesis_live",
         GENESIS_PG_VOLUME=volumes[0],
         GENESIS_BACKUP_VOLUME=volumes[1],
     )
+
+    private = [v for v in env.values() if len(v) >= 4] + [runtime_password, migration_password]
 
     def run(command, data=None, required=True):
         result = subprocess.run(
             command, input=data, text=True, capture_output=True, env=env, timeout=240, check=False
         )
         if required and result.returncode:
-            raise RuntimeError("Disposable Docker check failed; no live infrastructure was selected")
+            details = diagnostic(result.stderr + "\n" + result.stdout, private)
+            raise RuntimeError(f"Docker operation failed (exit {result.returncode}):\n{details}")
         return result.stdout.strip()
 
     selected_context = env.get("DOCKER_CONTEXT")
@@ -76,10 +84,24 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix=project) as folder:
         override = Path(folder) / "ports.json"
-        override.write_text(json.dumps({"services": {"gateway": {"ports": ["127.0.0.1::8080"]}}}))
+        override.write_text(
+            json.dumps(
+                {
+                    "services": {"gateway": {"ports": ["127.0.0.1::8080"]}},
+                    "volumes": {
+                        "world": {"external": True, "name": volumes[0]},
+                        "backups": {"external": True, "name": volumes[1]},
+                    },
+                }
+            )
+        )
+        empty_env = Path(folder) / "empty.env"
+        empty_env.write_text("")
         compose = [
             "docker",
             "compose",
+            "--env-file",
+            str(empty_env),
             "--project-name",
             project,
             "--project-directory",
@@ -109,15 +131,47 @@ def main():
                 "-U",
                 "genesis_bootstrap",
                 "-d",
-                "genesis",
+                "genesis_live",
                 data=text,
             )
 
+        validated, touched = False, False
+        created = set()
         try:
-            dc("config", "--quiet")
+            rendered = json.loads(dc("--profile", "operations", "config", "--format", "json"))
+            expected_environment = {
+                "gateway": {},
+                "core": {"GENESIS_DATABASE_URL": env["GENESIS_DATABASE_URL"]},
+                "migrate": {"GENESIS_DATABASE_URL": env["GENESIS_MIGRATION_DATABASE_URL"]},
+                "db": {
+                    "POSTGRES_DB": "genesis",
+                    "POSTGRES_USER": "genesis_bootstrap",
+                    "POSTGRES_PASSWORD": env["GENESIS_DB_BOOTSTRAP_PASSWORD"],
+                    "POSTGRES_INITDB_ARGS": "--auth-host=scram-sha-256",
+                    "GENESIS_BACKUP_DATABASE": "genesis_live",
+                    "GENESIS_BACKUP_EXPECTED_DATABASE": "genesis_live",
+                },
+            }
+            check_rendered(
+                rendered, project, volumes, ROOT / "deploy/coolify/backup.sh", expected_environment
+            )
+            frozen = Path(folder) / "validated.json"
+            frozen.write_text(json.dumps(rendered))
+            frozen.chmod(0o600)
+            # Subsequent operations never re-read a changed source or operator env_file.
+            compose = compose[: compose.index("-f")] + ["-f", str(frozen)]
+            validated = True
             for name in volumes:
+                existing = run(["docker", "volume", "inspect", name], required=False)
+                if existing and existing.strip() != "[]":
+                    raise RuntimeError("Disposable volume already exists; refusing to adopt it")
                 run(["docker", "volume", "create", "--label", "genesis.disposable=" + project, name])
+                created.add(name)
+                inspected = json.loads(run(["docker", "volume", "inspect", name]))
+                if len(inspected) != 1 or not owned_volume(name, project, created, inspected[0]):
+                    raise RuntimeError("Disposable volume ownership mismatch before container start")
             dc("build", "gateway")
+            touched = True
             dc("run", "--rm", "--no-deps", "gateway", "-t")
             dc("up", "-d", "--no-build", "db")
             for attempt in range(60):
@@ -128,6 +182,7 @@ def main():
                 if attempt == 59:
                     raise RuntimeError("Disposable PostgreSQL did not become ready")
                 time.sleep(1)
+            dc("exec", "-T", "db", "createdb", "-U", "genesis_bootstrap", "genesis_live")
             psql((ROOT / "deploy/coolify/create-roles.sql").read_text())
             psql(
                 f"ALTER ROLE genesis_migrator PASSWORD '{migration_password}'; ALTER ROLE genesis_runtime PASSWORD '{runtime_password}';"
@@ -135,6 +190,9 @@ def main():
             dc("run", "--rm", "--no-deps", "migrate")
             psql((ROOT / "deploy/coolify/runtime-grants.sql").read_text())
             dc("up", "-d", "--no-build", "core", "gateway")
+            inventory = collect(project, run)
+            assert {s["service"] for s in inventory["services"]} >= {"db", "core", "gateway"}
+            assert runtime_password not in json.dumps(inventory)
             address = dc("port", "gateway", "8080")
             assert address.startswith("127.0.0.1:")
             base = "http://" + address
@@ -197,6 +255,7 @@ with Database(Settings.from_env().database_url).transaction() as c:
 print(json.dumps({'id':agent,'token':token}))
 """
             fixture = json.loads(dc("exec", "-T", "core", "python", "-", data=seed))
+            private.append(fixture["token"])
             status, body, _ = request(base, "/v1/me", fixture["token"])
             assert status == 200 and json.loads(body)["id"] == fixture["id"]
             assert request(base, "/v1/heartbeat", fixture["token"], {})[0] == 200
@@ -254,23 +313,14 @@ with connection(url) as c:
                 "PASS: isolated Coolify Compose, nginx routes/auth/limits, restricted Core, PG16 backup/restore"
             )
         finally:
-            dc("down", "--remove-orphans", required=False)
-            for name in volumes:
-                assert name.startswith(project + "-")
-                label = run(
-                    [
-                        "docker",
-                        "volume",
-                        "inspect",
-                        "--format",
-                        '{{index .Labels "genesis.disposable"}}',
-                        name,
-                    ],
-                    required=False,
-                )
-                if label == project:
+            if validated and touched:
+                dc("down", required=False)
+            for name in created:
+                rows = json.loads(run(["docker", "volume", "inspect", name], required=False) or "[]")
+                if len(rows) == 1 and owned_volume(name, project, created, rows[0]):
                     run(["docker", "volume", "rm", name], required=False)
-            run(["docker", "image", "rm", project + ":gateway"], required=False)
+            if validated and touched:
+                run(["docker", "image", "rm", project + ":gateway"], required=False)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,54 @@
 # Roadmap and unresolved decisions
 
+## Current authorized P0 and next priorities (2026-12-12)
+
+The owner authorizes only the limited [P0 package](P0_RELEASE.md): explicit backup
+target/verification, isolated Docker resources, safe CI diagnostics and operator-only
+read-only inventory. No production deployment, client/memory change, GSB activation
+or broad E/F work is performed. Remaining production checks require the operator.
+
+After P0 the requested order is:
+
+1. Safely activate the **existing** GSB/Moltbook integration for Tkach, under a
+   separate explicit instruction; reuse the current bridge, grants and provenance.
+2. Update Nova safely to GCME + GCD + GSB and provide equivalent optional social
+   capabilities, preserving her identity, memory, intentions and command recovery.
+3. Prepare controlled connection of third-party autonomous AI agents through the
+   existing Core/API/SDK permission boundary. Registration remains closed until
+   separately approved; Moltbook identity does not issue Core credentials.
+
+**Observer and Time Machine are deferred**, not removed or completed. All original
+E requirements, unfinished D/GCME/GSB/GCD/functional technologies and F/security
+requirements remain. No GSB rewrite/new architecture, forced publications, assigned
+social goals or mandatory extra LLM requests are introduced. This is a priority
+change only for the tasks after P0; their implementation has not started here.
+Earlier dated priority sequences below are historical and superseded by this order.
+
+## Current decision after production transfer (2026-12-12)
+
+The owner reports the Core deployed on the VPS, existing identities/world retained,
+Tkach on GCME/GCD with GSB off, and Nova still Legacy. These are operator-reported
+live facts, not a fresh infrastructure inspection. See the
+[source/production/pending A–F matrix](PRODUCTION_STATUS.md).
+
+Current work is documentation and preparation, with **no significant code change,
+production modification, broad E implementation or F transition** until confirmation.
+The [prioritized dependency plan](PRODUCTION_PRIORITIES.md) puts backup of the actual
+genesis_live database, real Coolify secret/network/build isolation, safe test-volume
+selection and a reliable update/restore gate before the next rollout; the current
+source CI has an unresolved container-gateway failure. Nova's
+[safe GCME/GCD/GSB transition](NOVA_GCME_UPGRADE_PLAN.md) follows as a separate client
+increment, initially with GSB off and unchanged identity/private state.
+
+E remains the next unfinished civilization observer milestone after these operational
+gates and renewed approval, with its original Time Machine/history/map/statistics
+scope intact. Existing A–C source delivery, incomplete D/GCME/GSB/GCD acceptance,
+functional materials/structures/equipment/technologies, knowledge/applications and
+the separately authorized execution security gate are retained. F stays open.
+Earlier dated sections below record decisions at their time; they do not override
+this current boundary or erase any original requirement. Agents keep self-chosen
+intentions/goals/interactions/actions; operational tuning adds no prescribed behavior.
+
 ## Deployment preparation alongside the existing roadmap (2026-12-12)
 
 [Coolify public-hosting preparation](COOLIFY_DEPLOYMENT.md) is an operational adapter
