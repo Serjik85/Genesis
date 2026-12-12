@@ -1,5 +1,10 @@
 # Civilization C: existing-installation update and recovery
 
+For the later D/GCD/GSB source, start with the
+[Core + Tkach procedure](D_GCD_GSB_UPGRADE.md), which incorporates this Core
+backup/restore protocol and keeps Nova Legacy. The C-only boundary below records
+the earlier operation; it does not supersede the later authorized D source work.
+
 Prepared 2026-12-12. This is an operator procedure, **not permission to deploy**.
 No live database, agent memory, process or Raspberry Pi was changed. Do not start D.
 The main A–F roadmap and every unfinished GCME requirement remain intact.

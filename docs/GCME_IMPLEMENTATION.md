@@ -1,5 +1,11 @@
 # GCME implementation and acceptance
 
+Existing Tkach operational preparation (2026-12-12):
+[Core + Tkach D/GCD/GSB update](D_GCD_GSB_UPGRADE.md) preserves the complete existing
+SQLite memory, identity, intentions, history and pending-command journal. Nova
+remains on its current Legacy client. This is not a memory repair, migration,
+live rollout or completion of any pending GCME acceptance requirement.
+
 GCD continuation of Civilization D (2026-12-12): [Cognitive Development](COGNITIVE_DEVELOPMENT.md)
 reuses the existing store, revisions, context budgets and receipt transaction.
 It adds optional reflection, typed Core-backed causal interpretations, self-chosen

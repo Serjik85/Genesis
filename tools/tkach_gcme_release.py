@@ -47,6 +47,29 @@ def memory_fingerprint(conn):
         conn.execute("ROLLBACK")
 
 
+def journal_fingerprint(path):
+    with closing(readonly(path)) as conn:
+        conn.execute("BEGIN")
+        if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Runtime journal integrity check failed")
+        hasher = hashlib.sha256()
+        for line in conn.iterdump():
+            hasher.update(line.encode("utf-8"))
+            hasher.update(b"\n")
+        return hasher.hexdigest()
+
+
+def verify_journal(app, saved, journal=None):
+    source = Path(journal) if journal else Path(saved.get("journal_path") or app / "runtime.sqlite3")
+    if "journal" not in saved:
+        if source.exists():
+            raise ValueError("Legacy baseline lacks journal evidence; take a new consistent checkpoint")
+        return
+    actual = journal_fingerprint(source) if source.exists() else None
+    if actual != saved["journal"]:
+        raise ValueError("Runtime journal presence/content differs from the stopped-agent backup")
+
+
 def build(repo, output):
     if output.exists():
         raise FileExistsError("Release directory must be new")
@@ -68,7 +91,7 @@ def build(repo, output):
     return {"release_files": len(hashes), "private_data_included": False}
 
 
-def check(release, app=None, baseline=None):
+def check(release, app=None, baseline=None, journal=None):
     if baseline and not app:
         raise ValueError("A baseline comparison requires --app")
     if sys.version_info[:2] < (3, 13):
@@ -108,6 +131,7 @@ def check(release, app=None, baseline=None):
             for name, expected in saved["private_files"].items():
                 if digest(app / name) != expected:
                     raise ValueError("Private state/config differs from backup")
+            verify_journal(app, saved, journal)
     return {
         "python": sys.version.split()[0],
         "sqlite": sqlite3.sqlite_version,
@@ -117,7 +141,7 @@ def check(release, app=None, baseline=None):
     }
 
 
-def backup(app, output):
+def backup(app, output, journal=None):
     if output.exists() or output.resolve().is_relative_to(app.resolve()):
         raise ValueError("Use a new private backup directory outside the agent directory")
     output.mkdir(parents=True, mode=0o700)
@@ -127,16 +151,17 @@ def backup(app, output):
         conn.backup(target)
     with closing(readonly(output / "memory.sqlite3")) as conn:
         identity = memory_fingerprint(conn)
-    journal = app / "runtime.sqlite3"
-    if journal.exists():
+    journal_path = Path(journal).resolve() if journal else app / "runtime.sqlite3"
+    if journal_path.exists():
         with (
-            closing(readonly(journal)) as conn,
+            closing(readonly(journal_path)) as conn,
             closing(sqlite3.connect(output / "runtime.sqlite3")) as target,
         ):
             conn.backup(target)
         with closing(readonly(output / "runtime.sqlite3")) as conn:
             if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise ValueError("Runtime journal backup integrity check failed")
+    journal_hash = journal_fingerprint(output / "runtime.sqlite3") if journal_path.exists() else None
     private_files = {}
     for name in (*FILES, *PRIVATE):
         path = app / name
@@ -147,14 +172,28 @@ def backup(app, output):
     runtime = app / "_runtime"
     if runtime.is_symlink():
         old_runtime = str(runtime.resolve(strict=True))
+        runtime_kind = "symlink"
+    elif runtime.is_dir():
+        shutil.copytree(runtime, output / "runtime-code")
+        old_runtime, runtime_kind = None, "directory"
     elif runtime.exists():
-        raise ValueError("Existing _runtime must be a release symlink; archive it manually before proceeding")
+        raise ValueError("Unsupported _runtime layout; no source files were changed")
     else:
-        old_runtime = None
+        old_runtime, runtime_kind = None, "absent"
     if (app / "gcme-backups").is_dir():
         shutil.copytree(app / "gcme-backups", output / "gcme-backups")
     (output / "backup.json").write_text(
-        json.dumps({"memory": identity, "private_files": private_files, "old_runtime": old_runtime}, indent=2)
+        json.dumps(
+            {
+                "memory": identity,
+                "private_files": private_files,
+                "old_runtime": old_runtime,
+                "old_runtime_kind": runtime_kind,
+                "journal": journal_hash,
+                "journal_path": str(journal_path.resolve()),
+            },
+            indent=2,
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -173,16 +212,22 @@ def main():
     verify.add_argument("--release", type=Path, required=True)
     verify.add_argument("--app", type=Path)
     verify.add_argument("--baseline", type=Path)
+    verify.add_argument(
+        "--journal", type=Path, help="Explicit custom/shared runtime journal; all writers must be stopped"
+    )
     save = sub.add_parser("backup")
     save.add_argument("--app", type=Path, required=True)
     save.add_argument("--output", type=Path, required=True)
+    save.add_argument(
+        "--journal", type=Path, help="Explicit custom/shared runtime journal; never inferred from .env"
+    )
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.repo, args.output)
     elif args.command == "check":
-        result = check(args.release, args.app, args.baseline)
+        result = check(args.release, args.app, args.baseline, args.journal)
     else:
-        result = backup(args.app, args.output)
+        result = backup(args.app, args.output, args.journal)
     print(json.dumps(result))
 
 

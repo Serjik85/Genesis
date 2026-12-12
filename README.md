@@ -1,5 +1,10 @@
 # Genesis
 
+Existing-installation update: [Core + Tkach D/GCD/GSB procedure](docs/D_GCD_GSB_UPGRADE.md),
+[NVIDIA budgets and existing Moltbook account](docs/NVIDIA_AND_MOLTBOOK_OPERATIONS.md).
+Nova stays on its current Legacy client. [Native AMD64/ARM64 CI for cd81c47](https://github.com/Serjik85/Genesis/actions/runs/48985167630)
+passed; preparation performs no live deployment or publication.
+
 Civilization D now includes **Genesis Cognitive Development (GCD)**: paginated
 authoritative world semantics, optional reflection, scoped causal evidence,
 self-chosen experiments, full capability-group discovery, intention revision and

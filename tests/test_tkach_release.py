@@ -9,7 +9,7 @@ import pytest
 from genesis_sdk.memory import LocalMemoryStore
 from genesis_sdk.runtime import Journal
 
-from tools.tkach_gcme_release import backup, build, check, memory_fingerprint, readonly
+from tools.tkach_gcme_release import backup, build, check, memory_fingerprint, readonly, verify_journal
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -71,3 +71,43 @@ def test_wal_backup_preserves_identity_history_intentions_and_never_initializes_
     with pytest.raises(FileNotFoundError):
         backup(empty, tmp_path / "missing-backup")
     assert not (empty / "memory.sqlite3").exists()
+
+
+def test_directory_runtime_and_custom_journal_are_backed_up_and_verified(tmp_path):
+    app = tmp_path / "agent"
+    app.mkdir()
+    LocalMemoryStore(app / "memory.sqlite3", "existing")
+    (app / "_runtime").mkdir()
+    (app / "_runtime" / "helper.py").write_text("# retained code\n")
+    custom = tmp_path / "separate-journal.sqlite3"
+    journal = Journal(custom, "existing", "owner")
+    key = journal.begin("moltbook", {"content": "synthetic pending action"})
+    target = tmp_path / "backup"
+    backup(app, target, custom)
+    saved = json.loads((target / "backup.json").read_text())
+    assert saved["old_runtime_kind"] == "directory" and saved["old_runtime"] is None
+    assert (target / "runtime-code" / "helper.py").read_bytes() == (
+        app / "_runtime" / "helper.py"
+    ).read_bytes()
+    verify_journal(app, saved)
+    restored = Journal(target / "runtime.sqlite3", "existing", "owner")
+    assert restored.pending("moltbook")[0]["id"] == key
+    journal.finish(key, "confirmed")
+    with pytest.raises(ValueError, match="presence/content"):
+        verify_journal(app, saved)
+
+
+def test_new_journal_after_checkpoint_and_legacy_evidence_are_not_silently_accepted(tmp_path):
+    app = tmp_path / "agent"
+    app.mkdir()
+    LocalMemoryStore(app / "memory.sqlite3", "existing")
+    target = tmp_path / "backup"
+    backup(app, target)
+    saved = json.loads((target / "backup.json").read_text())
+    assert saved["journal"] is None and saved["old_runtime_kind"] == "absent"
+    verify_journal(app, saved)
+    Journal(app / "runtime.sqlite3", "existing", "owner")
+    with pytest.raises(ValueError, match="presence/content"):
+        verify_journal(app, saved)
+    with pytest.raises(ValueError, match="Legacy baseline"):
+        verify_journal(app, {"old_runtime": None})

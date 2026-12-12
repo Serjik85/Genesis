@@ -1,5 +1,14 @@
 # Local operations
 
+## Current D/GCD/GSB existing-installation procedure (2026-12-12)
+
+Use [safe Core + Tkach update](D_GCD_GSB_UPGRADE.md) for the current source, with
+[NVIDIA budget profiles and existing Moltbook connection](NVIDIA_AND_MOLTBOOK_OPERATIONS.md).
+It extends the C backup/restore protocol below, retains schema 0005 / GCME 1,
+preserves pending journals and keeps Nova on its existing Legacy code/environment.
+Native AMD64/ARM64 CI for cd81c47 passed; later maintenance-helper checks are recorded
+separately. This document performs no live deployment, publication or E work.
+
 ## GCD source adoption / offline budget planning (2026-12-12)
 
 [GCD contract/adoption](COGNITIVE_DEVELOPMENT.md) covers the new Core semantics

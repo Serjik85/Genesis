@@ -1,5 +1,13 @@
 # MVP: first vertical slice and separate execution milestone
 
+## D operational preparation (2026-12-12)
+
+[Core + Tkach safe update](D_GCD_GSB_UPGRADE.md) retains Nova Legacy and all private
+state. The maintenance backup helper supports directory runtimes/custom journals
+and verifies pending-journal content as well as memory. It performs no deployment,
+repair or replay. Functional material/structure/equipment/technology development is
+explicitly pending in [roadmap](ROADMAP.md), with no compulsory needs or objectives.
+
 ## Continuing D with GCD (2026-12-12)
 
 [GCD](COGNITIVE_DEVELOPMENT.md) adds authoritative resource semantics and voluntary

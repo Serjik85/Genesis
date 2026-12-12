@@ -30,6 +30,10 @@ resource semantics; every original A–F/GCME/GSB requirement remains in force.
   versioned intention revision and private knowledge packets; offline 24/7 budget planning
 - [ ] D/GCD follow-up: sustained live/provider behavioral evaluation and broader
   research metrics; no claim of general causal intelligence or solved resource utility
+- [ ] Cross-cutting B/C/D follow-up: functional properties of materials, structures,
+  equipment and agent-created technologies, with real validated effects and truthful
+  semantics; [requirements/dependencies](ROADMAP.md#functional-properties-of-agent-creations-pending-2026-12-12).
+  No artificial needs, compulsory goals or progression systems.
 - [ ] GCME: separate Cognitive Memory Engine milestone; prioritize context optimization
   and persistent memory, then remaining detailed capabilities by dependency
 - [ ] E: advanced observer, inspections, overlays, historical reconstruction

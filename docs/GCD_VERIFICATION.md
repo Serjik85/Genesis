@@ -17,7 +17,7 @@ cases use newly created synthetic stores only.
 | Original GCME specification | SHA-256 unchanged: `47c3de8350e9f00df3f9acc59f6305f182d80d216ba0bb9ab03a3d8361cecf44` |
 | GSB source, migration files and dependency locks | Unchanged |
 | Temporary test infrastructure | All newly started disposable PostgreSQL clusters stopped; fixtures/restore tools drop only generated databases |
-| Native Linux AMD64/ARM64 CI for this GCD commit | Not executed here; the existing two-architecture workflow is retained. Local Windows success is not a native ARM/container result |
+| Native Linux AMD64/ARM64 CI for cd81c47 | Subsequently executed by its approved push: both jobs succeeded, 271 tests each; see the dated CI record below |
 | Live agents/private data/provider/Moltbook deployment | Not accessed or changed; no real inference, registration, publication or messaging |
 
 The final complete run supersedes earlier focused and intermediate runs. An
@@ -31,7 +31,51 @@ entry operation. These corrections were included before the final complete run.
 The final warning is the existing Starlette/httpx test-client deprecation; no
 dependency upgrade was made to suppress it.
 
-## Coverage and limits
+## Approved push CI and operational preparation (2026-12-12)
+
+`origin/main` was verified at `cd81c476a2615959e48023a5e1256474cc1e79a3`.
+Its push-triggered [Tests run 8](https://github.com/Serjik85/Genesis/actions/runs/48985167630)
+completed with conclusion **success**, not merely queued or inferred from local tests.
+
+| Native target | Evidence |
+| --- | --- |
+| Linux AMD64, Python 3.13.18, PostgreSQL 16 | [Job 150666843408](https://github.com/Serjik85/Genesis/actions/runs/48985167630/job/150666843408): 271 passed, 75.68 s; all job steps succeeded |
+| Linux ARM64, Python 3.13.18, PostgreSQL 16 | [Job 150666843678](https://github.com/Serjik85/Genesis/actions/runs/48985167630/job/150666843678): 271 passed, 125.58 s; all job steps succeeded |
+
+Both jobs passed frozen dependency installation, Ruff check/format, eight Node
+tests, native dump/restore, Docker build/import on the runner's native architecture,
+migration 0005/preflight and HTTP readiness from a read-only container. No image
+registry publication, live deployment, authenticated Moltbook call or inference was
+performed. Existing dependency warnings did not fail CI; no lock was upgraded.
+
+Subsequent operational changes are **separate from that CI commit**:
+
+- Maintenance helper: runtime-directory backup, explicit custom/shared journal,
+  journal-content/presence checkpoint comparison and legacy-evidence refusal.
+  Focused local Python 3.13.18 regression suite: **4 passed**; disposable PostgreSQL
+  cluster stopped afterward. Ruff check and formatting passed for all 85 files.
+- Fresh Tkach-only frozen dependency installation under Python 3.13.18 succeeded;
+  bundle AST/compile, imports and synthetic GCME identity preflight passed.
+- Both supplied budget profiles: all nine scope limits pass the offline one-agent
+  720-cycle/day arithmetic check. No real API request, billing estimate or SLA claim.
+- Documented Python staging adapter and code-only rollback rehearsed on synthetic
+  absent/directory-runtime installations; installed source hashes and complete
+  memory/private-state/pending-journal fingerprints matched before/after.
+- Local `.local/releases/tkach-d-gcd-gsb.zip`: 23 entries, only 22 manifest files
+  plus manifest.json, no private data, caches or environment. Runtime source is
+  cd81c47; maintenance helper is the separately tested version above.
+  Archive SHA-256: `3c8521500a066bea903ca49429e869c60df117b1fe5f1bad37ee6a7b022c9418`.
+  Maintenance SHA-256: `06fd32c8a69302a5e0947149e556841b511c75d2bed6942c33bbea07d8754215`.
+  These identify this local artifact; a rebuild may have a different ZIP hash.
+
+The current [safe update procedure](D_GCD_GSB_UPGRADE.md) keeps Nova Legacy and
+preserves the world/agent stores. [NVIDIA/Moltbook operations](NVIDIA_AND_MOLTBOOK_OPERATIONS.md)
+records primary-source review and optional configuration, without live operations.
+New maintenance changes have local evidence above, **not** native two-architecture
+CI evidence until their own commit is pushed/tested. Application CI remains pinned
+to cd81c47. All unfinished GCME/GSB/D requirements and E/F remain open.
+
+## Coverage and limits (application source)
 
 - World Semantics: unauthenticated and insufficient-scope denial, missing world,
   bounded pagination, current catalog composition/rules, explicit implemented

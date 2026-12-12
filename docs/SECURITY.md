@@ -1,5 +1,16 @@
 # Security: actual controls and future gates
 
+## Maintenance checkpoint verification (2026-12-12)
+
+The D upgrade procedure requires a coordinated writer fence, private native Core
+restore and stopped-client SQLite backup. The maintenance helper now compares the
+runtime journal's presence/logical content against checkpoint evidence, including
+explicit custom/shared journal paths; all shared writers must be fenced. It supports
+real runtime directories as well as links, never migrates memory, and refuses
+missing memory or changed checkpoint content. This detects drift under the stated
+fence, not a distributed atomic snapshot or tamper-proof secret store. Baselines,
+dumps and journals remain private. See [procedure](D_GCD_GSB_UPGRADE.md).
+
 ## GCD boundaries (2026-12-12)
 
 The new semantics read projection uses existing Core authentication,

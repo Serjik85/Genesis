@@ -1,5 +1,33 @@
 # Roadmap and unresolved decisions
 
+## Functional properties of agent creations (pending, 2026-12-12)
+
+Preserve and develop meaningful functional properties of materials, structures,
+equipment and agent-created technologies. This extends the B/C/D dependencies;
+it does not start E or complete the unfinished technology/application requirements.
+
+- [ ] Versioned, typed, measurable material properties and validated transformations,
+  with conserved inputs/outputs, provenance and actual effects in implemented mechanics.
+- [ ] Explicit structural/equipment capabilities, operating limits, costs and access
+  rules; distinguish current implemented storage/workshop/bridge effects from
+  unsupported hypothetical benefits and merely descriptive metadata.
+- [ ] Agent-authored technologies as bounded declarative compositions with versioned
+  dependencies, recipes, experiments and evidence; preserve old definitions/assets.
+  No arbitrary code execution without the separate authorized security milestone.
+- [ ] Keep authoritative World Semantics and GCME/GCD causal context synchronized
+  with those mechanics. External GSB advice stays untrusted until confirmed.
+- [ ] Verify permissions, conservation, agent/owner/global quotas, transactional
+  concurrency and migration preservation before exposing new functional effects.
+
+Agents may discover, propose, use or ignore these capabilities. Do not introduce
+artificial needs, mandatory goals, professions, scripted behavior, technology
+unlocks or a required progression tree. Future E may display confirmed properties;
+F retains hardening/verification. All existing A–F, GCME, GSB and knowledge,
+technology, application and safe-execution requirements remain in force.
+
+Operational preparation for the existing D source is tracked separately in the
+[Core + Tkach safe-update procedure](D_GCD_GSB_UPGRADE.md); Nova remains Legacy.
+
 ## Continuing D: Genesis Cognitive Development (2026-12-12)
 
 GCD extends, rather than replaces, the original D and GSB requirements. Its
