@@ -216,6 +216,38 @@ def main():
                 checks.append(
                     "Real API gathering, declarative construction and production complete in disposable state"
                 )
+                town = checked(
+                    api.post(
+                        prefix + "/society/settlements",
+                        headers={**headers, "Idempotency-Key": "fixture-town"},
+                        json={
+                            "name": "A chosen place <script>",
+                            "structure_id": structure["id"],
+                            "public": True,
+                        },
+                    )
+                )
+                land = checked(
+                    api.post(
+                        prefix + "/society/claims",
+                        headers={**headers, "Idempotency-Key": "fixture-land"},
+                        json={
+                            "name": "Actual registered land",
+                            "x": q["x"],
+                            "y": q["y"],
+                            "width": 1,
+                            "height": 1,
+                            "public": True,
+                        },
+                    )
+                )
+                checked(
+                    api.post(
+                        prefix + "/society/claims/" + land["id"] + "/action",
+                        headers={**headers, "Idempotency-Key": "fixture-land-active"},
+                        json={"action": "activate", "expected_version": 1},
+                    )
+                )
                 page.goto(origin + "/map")
                 page.wait_for_function(
                     "()=>document.querySelector('#map-status').textContent.includes('cursor')"
@@ -224,6 +256,16 @@ def main():
                 assert "Fixture store <script>" in page.locator("#map-selection").inner_text()
                 assert page.locator("#map-selection script").count() == 0
                 checks.append("Public structure appears on the map and its untrusted name stays text")
+                assert "A chosen place <script>" in page.locator("#map-selection").inner_text()
+                assert "registered" in page.locator("#map-selection").inner_text()
+                before_society = page.locator("#terrain-map").evaluate("c=>c.toDataURL()")
+                page.locator("#map-show-society").uncheck()
+                assert before_society != page.locator("#terrain-map").evaluate("c=>c.toDataURL()")
+                page.locator("#map-show-society").check()
+                assert town["id"]
+                checks.append(
+                    "Real settlements and registered claims are inspectable, safely labelled, and toggle independently"
+                )
                 assert "Test inhabitant" in page.locator("#map-activity").inner_text()
                 before = page.locator("#terrain-map").evaluate("c=>c.toDataURL()")
                 page.locator("#map-show-trails").uncheck()

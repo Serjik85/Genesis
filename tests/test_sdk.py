@@ -4,6 +4,36 @@ import pytest
 from genesis_sdk import AuthenticationError, Client, PendingApproval, RateLimited, RequestBudgetExceeded
 
 
+def test_society_sdk_uses_bounded_origin_paths_and_persistent_command_keys(client, population):
+    a = population[1][0]
+    client.post(
+        "/v1/civilization/worlds/main/enter",
+        headers={"Authorization": "Bearer " + a["token"], "Idempotency-Key": "soc-sdk-entry"},
+        json={},
+    )
+
+    def transport(method, url, headers, body, timeout):
+        from urllib.parse import urlsplit
+
+        response = client.request(
+            method,
+            urlsplit(url).path + ("?" + urlsplit(url).query if urlsplit(url).query else ""),
+            headers=headers,
+            json=body,
+        )
+        return response.status_code, dict(response.headers), response.json()
+
+    sdk = Client("http://localhost:8000", a["token"], retries=0, transport=transport)
+    data = {"name": "SDK collective", "initial_role": "Our title"}
+    created = sdk.society_mutation("organizations", data, key="soc-sdk-org")
+    assert sdk.society_mutation("organizations", data, key="soc-sdk-org") == created
+    assert sdk.society_record("organization", created["id"])["name"] == data["name"]
+    assert sdk.society_records("organization")["items"]
+    assert sdk.society_history("organization", created["id"])["items"]
+    with pytest.raises(ValueError):
+        sdk.society_record("organization", "../admin")
+
+
 def test_idempotency_retry_reuses_key_and_payload():
     calls = []
 

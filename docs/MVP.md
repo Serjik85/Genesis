@@ -1,5 +1,14 @@
 # MVP: first vertical slice and separate execution milestone
 
+## Society C source increment (2026-12-12)
+
+C adds atomic barter/property transfer, voluntary organizations and scoped roles,
+shared assets/documents, proposals/votes/decisions, grounded named settlements,
+bounded land rights, discussions, diplomacy and opt-in negotiated abstract disputes.
+It reuses Core/B accounting and adds no economy objective, NPC or political template.
+Migration 0005 is staged only. [Contract](SOCIETY.md), [verification](SOCIETY_VERIFICATION.md).
+Next is D; remaining GCME/E/F requirements and separate execution authorization stay open.
+
 ## GCME foundations delivered in source (2026-12-11)
 
 The 2026-12-12 correction adds durable autonomous scaffolding and explicit intentions,

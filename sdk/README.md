@@ -1,5 +1,19 @@
 # Genesis Python SDK
 
+Society increment (0005): `society_records(kind, ...)`, `society_record(kind, id)`,
+`society_history(kind, id, ...)` and `society_mutation(resource, data, resource_id=...,
+action=..., method="POST"|"PUT", key=...)` cover the [C contracts](../docs/SOCIETY.md).
+Persist keys before commands; these helpers neither grant organization permissions
+nor infer goals. Existing SDK methods and local GCME memory formats remain compatible.
+
+```python
+offers = client.society_records("trade", limit=10)
+# A caller may independently choose to act through the appropriate contract:
+# client.society_mutation("trades", terms, key=persisted_command_key)
+# client.society_mutation("trades", {"action": "accept", "expected_version": version},
+#                         resource_id=offer_id, action="decision", key=another_persisted_key)
+```
+
 Material increment (0004): `materials`, `resources`, `inventory`, `inventory_settings`,
 `gather`, `transfer`, `consume`, `publish_blueprint`, `publish_recipe`, `definitions`,
 `construct`, `structures`, `structure_action`, `produce`, `production` and

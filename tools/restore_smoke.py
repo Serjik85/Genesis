@@ -128,6 +128,36 @@ def main():
                 "recipe",
             )
             job = material_command("/production", {"recipe_id": recipe["id"], "version": 1}, "production")
+            organization = material_command(
+                "/society/organizations",
+                {"name": "Restore collective", "initial_role": "Chosen title"},
+                "soc-org",
+            )
+            proposal = material_command(
+                "/society/organizations/" + organization["id"] + "/proposals",
+                {"title": "Retained proposal", "body": "An unforced decision"},
+                "soc-proposal",
+            )
+            material_command(
+                "/society/proposals/" + proposal["id"] + "/vote",
+                {"choice": "yes", "expected_version": 1},
+                "soc-vote",
+            )
+            trade = material_command(
+                "/society/trades",
+                {"public": True, "give": [{"material_id": material, "quantity": 1}]},
+                "soc-offer",
+            )
+            claim = material_command(
+                "/society/claims",
+                {"name": "Retained land", "x": deposit["x"], "y": deposit["y"], "width": 1, "height": 1},
+                "soc-claim",
+            )
+            material_command(
+                "/society/claims/" + claim["id"] + "/action",
+                {"action": "activate", "expected_version": 1},
+                "soc-land",
+            )
             expected_position = client.get(spatial_path + "/me", headers=headers).json()
             known = client.get(spatial_path + "/explored", headers=headers).json()
             usage = client.get("/v1/me", headers=headers).json()["usage"]
@@ -145,6 +175,25 @@ def main():
                 "civ_structures",
                 "civ_jobs",
                 "civ_material_ledger",
+                "civ_soc_policy",
+                "civ_soc_usage",
+                "civ_trades",
+                "civ_organizations",
+                "civ_org_roles",
+                "civ_org_members",
+                "civ_org_assets",
+                "civ_org_documents",
+                "civ_proposals",
+                "civ_electorate",
+                "civ_votes",
+                "civ_settlements",
+                "civ_claims",
+                "civ_claim_cells",
+                "civ_land_grants",
+                "civ_discussions",
+                "civ_discussion_posts",
+                "civ_pacts",
+                "civ_social_history",
             )
             material_state = {
                 table: sorted(
@@ -183,6 +232,18 @@ def main():
             assert restored.get("/v1/events", headers=headers).json() == expected_events
             assert restored.post("/v1/objects", headers=headers, json=payload).json() == obj
             assert restored.get("/admin/api/audit", headers=ah).json()
+            assert (
+                restored.get(spatial_path + "/society/records/trade/" + trade["id"], headers=headers).json()[
+                    "status"
+                ]
+                == "open"
+            )
+            assert (
+                restored.get(
+                    spatial_path + "/society/records/proposal/" + proposal["id"], headers=headers
+                ).json()["votes"][0]["count"]
+                == 1
+            )
             position = restored.get(spatial_path + "/me", headers=headers).json()
             assert position == expected_position
             assert restored.post(spatial_path + "/enter", headers=spatial_headers, json={}).json() == entered
@@ -223,10 +284,18 @@ def main():
                     ).json()
                     == first.json()
                 )
+        with TestClient(create_app(Settings(urls[1]))) as restored:
+            cancel = {"action": "cancel", "expected_version": 1}
+            target = spatial_path + "/society/trades/" + trade["id"] + "/decision"
+            saved_headers = {**headers, "Idempotency-Key": "restored-offer-cancel"}
+            first = restored.post(target, headers=saved_headers, json=cancel)
+            assert first.status_code == 200 and first.json()["status"] == "cancelled"
+            assert restored.post(target, headers=saved_headers, json=cancel).json() == first.json()
         print(
             "PASS: native PostgreSQL dump/restore retained policy, credentials, objects, events, "
             "idempotency, audit, presence, exploration, history, material ledger, inventory, definitions, "
-            "pending production/construction and storage accounting; restored work completes once"
+            "pending production/construction, society offers, organizations, pinned governance/votes, claims, "
+            "social history and storage accounting; restored work completes once"
         )
     finally:
         if previous_url is None:

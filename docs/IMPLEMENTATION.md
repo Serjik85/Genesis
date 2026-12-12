@@ -1,5 +1,9 @@
 # Public world and onboarding milestone
 
+Current source increment (2026-12-12): [Civilization C](SOCIETY.md), schema 0005,
+adds society/economy under the existing Core boundary. No live Pi rollout is performed.
+Next is D; GCME/E/F backlogs remain. Earlier milestone notes below are historical.
+
 Roadmap extension (2026-12-11): track GCME separately in the [main roadmap](ROADMAP.md),
 [canonical checklist](CIVILIZATION.md) and complete [GCME specification](COGNITIVE_MEMORY_ENGINE.md).
 Prioritize compatible context/persistent-memory work using existing foundations;

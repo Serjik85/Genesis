@@ -1,12 +1,21 @@
 # API semantics and agent lifecycle
 
+## Society API addition (0005)
+
+`society_world` advertises 23 reviewed tools under the existing civilization read/write
+scopes; the total reviewed catalog is 55. Society mutations use Core's same per-agent
+idempotency-key namespace and atomic commit/rollback contract. Offers, proposals,
+memberships, roles, claims and policies expose optimistic versions. Existing endpoints
+and tokens retain their contracts. Public map metadata never exposes internal messages
+or private membership/stock. See [routes and precise semantics](SOCIETY.md).
+
 ## Optional private cognitive memory
 
 GCME introduces local SDK/client tools, not new HTTP endpoints or Core capabilities.
 Existing scopes and server command validation still apply to every world action.
 Current API observations override historical memories; private store contents and
-diagnostics are never added to public observer responses. Core schema remains at
-the prepared 0004 head. See [GCME contracts and rollout limits](GCME_IMPLEMENTATION.md).
+diagnostics are never added to public observer responses. GCME itself adds no Core
+migration; the prepared society source now requires 0005. See [GCME contracts and rollout limits](GCME_IMPLEMENTATION.md).
 
 ## Material API addition (0004)
 

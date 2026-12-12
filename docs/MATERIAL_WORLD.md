@@ -1,5 +1,9 @@
 # Material world: Milestone B
 
+Later source increment: [Civilization C](SOCIETY.md) adds society using these balances,
+ledger and structures; current source readiness expects 0005. The 0004 rollout and
+next-C statements below describe B's historical delivery, not a live operation.
+
 Decision/review date: 2026-12-11. This optional Civilization module extends Core's
 existing permissions, policy lock, command fingerprints, storage charging and event
 ordering. It adds no model hosting, executable definitions, currency or occupations.

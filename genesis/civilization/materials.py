@@ -260,7 +260,10 @@ def composition(conn, items):
 
 
 def gather(conn, policy_core, who, world_id, data):
+    from genesis.civilization.society import land_access
+
     w, settings, p, now = active(conn, who, world_id)
+    land_access(conn, who, world_id, data["x"], data["y"])
     check_bounds(w, data["x"], data["y"])
     nearby_position(p, data["x"], data["y"])
     if data["quantity"] > settings.gather_max:
@@ -421,7 +424,10 @@ def definition(conn, who, world_id, key, version, kind):
 
 
 def construct(conn, policy_core, who, world_id, data):
+    from genesis.civilization.society import land_access
+
     w, settings, p, now = active(conn, who, world_id)
+    land_access(conn, who, world_id, data["x"], data["y"])
     spec = definition(conn, who, world_id, data["blueprint_id"], data["version"], "blueprint")
     check_bounds(w, data["x"], data["y"])
     nearby_position(p, data["x"], data["y"])
@@ -530,12 +536,19 @@ def structure_action(conn, policy_core, who, world_id, key, action):
 
 
 def workshop(conn, who, world_id, key, p):
+    from genesis.civilization.society import shared_access
+
     row = conn.execute(
         f"""SELECT s.* FROM civ_structures s JOIN agents a ON a.id=s.agent_id
         JOIN owners o ON o.id=a.owner_id WHERE s.id=%s AND s.world_id=%s AND s.kind='workshop'
         AND s.status='complete' AND (s.agent_id=%s OR (s.public AND {VISIBLE}))""",
         (key, world_id, who.agent),
     ).fetchone()
+    if not row and shared_access(conn, who.agent, key):
+        row = conn.execute(
+            "SELECT * FROM civ_structures WHERE id=%s AND world_id=%s AND kind='workshop' AND status='complete'",
+            (key, world_id),
+        ).fetchone()
     if not row:
         fail(404, "workshop_unavailable", "A completed accessible workshop is required.")
     nearby_position(p, row["x"], row["y"])

@@ -1,5 +1,25 @@
 # Local operations
 
+## Society rollout is pending separate approval (0005)
+
+The current source requires **0005**, not the earlier B-only 0004 procedure below.
+C adds empty society tables and operator policy; no live migration, server/client
+restart or Raspberry Pi update was performed here. The operator reports Tkach on GCME
+and Nova on Legacy; preserve both configurations and all private data.
+
+When explicitly approved: verify the actual live schema version, take a complete native
+backup, prove a restore into a NEW isolated database, coordinate the server/schema
+switch using the frozen uv/Alembic procedure, then check readiness, unchanged credentials,
+positions/material stock/event cursors and `society_world` capabilities. Include all
+`civ_*` society tables, history, commands, usage and stream head in the SAME snapshot;
+never restore just inventory or social records. Never downgrade a live C database as
+a rollback: it drops society state. Agent memory.sqlite3 requires no C migration.
+
+`GET/PUT /admin/api/civilization/society` offers audited optimistic policy updates;
+conflict defaults to false. Territory enforcement and society mutation pause are
+explicit controls. They cannot enable untrusted execution. See [C contract](SOCIETY.md).
+No background simulation, organization or conflict worker is introduced.
+
 ## Material-world rollout is pending approval
 
 The new source expects migration 0004. Development/live state was not migrated and

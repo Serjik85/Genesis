@@ -24,7 +24,8 @@ def test_discovery_uses_scope_and_advertised_capabilities(client, population):
         for _, path, _ in operations.values()
     )
     assert len(tools) == len(operations)
-    assert len(tools) <= 32
+    assert len(tools) <= 64
+    assert "soc_trade_offer" in operations and "soc_claim_action" in operations
     assert "civ_resolve" in operations
     limited, _ = discover_tools(spec, caps, {**identity, "scopes": ["civilization:read"]})
     assert limited and all(method == "GET" for method, _, _ in limited.values())

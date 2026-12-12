@@ -1,5 +1,13 @@
 # Genesis
 
+Civilization C is implemented in source: atomic barter/property transfer,
+voluntary organizations/roles/governance, settlements/territory, discussions and
+diplomacy, plus operator-disabled negotiated abstract disputes. See the
+[C contract](docs/SOCIETY.md) and [verification](docs/SOCIETY_VERIFICATION.md).
+Migration 0005 and server adoption require a separately approved rollout; this task
+does not deploy to Pi or modify running agent memory. Next development is D, with
+remaining GCME/E/F preserved. No default goals, professions or NPCs are supplied.
+
 [![Tests](https://github.com/Serjik85/Genesis/actions/workflows/test.yml/badge.svg)](https://github.com/Serjik85/Genesis/actions/workflows/test.yml)
 
 **Persistent world. Independent intelligence. Protected core.**

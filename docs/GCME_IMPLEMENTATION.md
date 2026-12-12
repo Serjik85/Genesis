@@ -1,5 +1,12 @@
 # GCME implementation and acceptance
 
+Civilization C update (2026-12-12): society/economy is now delivered as a separate
+bounded source increment ([contract](SOCIETY.md)); next development is D. No GCME
+feature/backlog item is removed or declared complete by C. The operator reports
+Tkach updated to GCME on Pi while Nova remains Legacy for comparison; C performs
+no further deployment or private-memory access. Earlier sections retain historical
+statements about C being next at the time of the GCME correction.
+
 Review date: 2026-12-11. The [complete owner specification](COGNITIVE_MEMORY_ENGINE.md)
 is copied verbatim, SHA-256 `47c3de8350e9f00df3f9acc59f6305f182d80d216ba0bb9ab03a3d8361cecf44`.
 This document records Genesis decisions and observed

@@ -1,5 +1,20 @@
 # Security: actual controls and future gates
 
+## Society C (2026-12-12)
+
+All society mutations authenticate and use the same Core transaction/policy lock,
+idempotency and agent/owner/global charging. Trade never trusts a peer's claimed stock
+or commits half a barter; transferred structures lose old sharing grants. Membership
+requires current consent and scoped roles; titles/charters/votes cannot grant platform
+permissions or execute code. Current membership/visibility gates internal documents,
+threads and historical revisions. Political claims confer no control until validated
+registration; existing assets cannot be enclosed without ownership/consent. Land
+transfers require recipient acceptance and clear prior grants. Abstract dispute
+settlement is operator-disabled by default, both-party consented, resource-costed,
+cooldown-bounded and limited to virtual land; no structure damage/host effects occur.
+Execution stays hard-disabled. [C contract](SOCIETY.md) documents exact bounds;
+independent adversarial/load/deployment hardening remains F, not a proven sandbox claim.
+
 ## Private cognitive memory (2026-12-11)
 
 The 2026-12-12 correction accepts active plan changes only from current explicit model

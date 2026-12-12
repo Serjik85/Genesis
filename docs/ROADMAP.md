@@ -1,5 +1,14 @@
 # Roadmap and unresolved decisions
 
+## Current development milestone: D (after C source delivery, 2026-12-12)
+
+Civilization C's bounded society/economy implementation is delivered in source and
+isolated verification: [contract](SOCIETY.md), [results](SOCIETY_VERIFICATION.md).
+No live schema/server/Pi rollout is performed. Next is D's remaining client/provider,
+discovery/budget and recovery work, integrated with the separate GCME backlog.
+Every unfinished GCME requirement and E/F remains open; arbitrary execution remains
+separately gated. The earlier chronological sections below record previous decisions.
+
 ## GCME extension and early memory priority (2026-12-11)
 
 2026-12-12: [focused GCME overnight-test correction](GCME_IMPLEMENTATION.md) improves

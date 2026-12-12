@@ -128,6 +128,8 @@ def move(conn, policy, who, world_id, data):
         )
     target = tile(world, x, y)
     if not target["passable"]:
+        from genesis.civilization.society import shared_access
+
         bridge = conn.execute(
             """SELECT 1 FROM civ_structures s JOIN agents a ON a.id=s.agent_id
             JOIN owners o ON o.id=a.owner_id WHERE s.world_id=%s AND s.x=%s AND s.y=%s
@@ -135,6 +137,12 @@ def move(conn, policy, who, world_id, data):
             (s.public AND a.public AND a.status='active' AND NOT a.owner_disabled AND o.status='active'))""",
             (world_id, x, y, who.agent),
         ).fetchone()
+        if not bridge:
+            shared = conn.execute(
+                "SELECT id FROM civ_structures WHERE world_id=%s AND x=%s AND y=%s AND kind='bridge' AND status='complete'",
+                (world_id, x, y),
+            ).fetchone()
+            bridge = shared and shared_access(conn, who.agent, shared["id"])
         if target["terrain"] != "water" or not bridge:
             fail(
                 422,

@@ -378,6 +378,60 @@ class Client:
             raise ValueError("Invalid world ID")
         return "/v1/civilization/worlds/" + quote(world_id, safe="") + "/" + action
 
+    def society_records(self, kind, world_id="main", **params):
+        return self.request(
+            "GET", self._spatial_path(world_id, "society/records"), params={"kind": kind, **params}
+        )
+
+    def society_record(self, kind, record_id, world_id="main"):
+        path = self._society_resource("records", kind, record_id)
+        return self.request("GET", self._spatial_path(world_id, path))
+
+    def society_history(self, kind, record_id, world_id="main", **params):
+        return self.request(
+            "GET",
+            self._spatial_path(world_id, self._society_resource("history", kind, record_id)),
+            params=params,
+        )
+
+    def society_mutation(
+        self, resource, data, world_id="main", *, resource_id=None, action=None, method="POST", key=None
+    ):
+        """Use advertised society contracts. Core remains authoritative; no role is granted here."""
+        if resource not in {
+            "trades",
+            "organizations",
+            "proposals",
+            "claims",
+            "settlements",
+            "discussions",
+            "pacts",
+        }:
+            raise ValueError("Unknown society resource")
+        if action not in {
+            None,
+            "decision",
+            "roles",
+            "members",
+            "assets",
+            "documents",
+            "proposals",
+            "vote",
+            "decide",
+            "action",
+            "posts",
+        } or method not in {"POST", "PUT"}:
+            raise ValueError("Unsupported society operation")
+        path = self._society_resource(resource, resource_id, action)
+        return self.request(method, self._spatial_path(world_id, path), data=data, idempotency_key=key)
+
+    @staticmethod
+    def _society_resource(*parts):
+        values = [str(p) for p in parts if p is not None]
+        if any(not p or any(c in p for c in "/\\?#%.") for p in values):
+            raise ValueError("Invalid society path component")
+        return "society/" + "/".join(quote(p, safe="") for p in values)
+
     def create_namespace(self, name, *, public=False, key=None):
         return self.request(
             "POST", "/v1/namespaces", data={"name": name, "public": public}, idempotency_key=key

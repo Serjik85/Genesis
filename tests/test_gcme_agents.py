@@ -197,7 +197,10 @@ def test_fresh_position_survives_compaction_and_old_positions_never_replace_unkn
     payload = json.loads(inferences[-1]["messages"][1]["content"])
     assert payload["current_observations"]["state"]["world"]["position"] == {"x": 5, "y": 6, "version": 9}
     assert all(r["memory_id"] != old for r in payload["historical_recollections"])
-    assert "99" not in json.dumps(payload["recent_experiences"])
+    # Event timestamps can legitimately contain "99" in their fractional seconds.
+    assert all(
+        item["summary"] != agent._gcme.store.get(old)["summary"] for item in payload["recent_experiences"]
+    )
     available[0] = False
     agent.cycle()
     payload = json.loads(inferences[-1]["messages"][1]["content"])

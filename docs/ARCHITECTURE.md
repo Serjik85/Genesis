@@ -1,5 +1,15 @@
 # Architecture: implemented first vertical slice
 
+## Society increment C (2026-12-12)
+
+Migration 0005 and `civilization/society.py` extend the existing Core transaction,
+policy lock, idempotency, events and accounting. Trade settles existing material
+inventory/structures; organizations add scoped permissions, shared grants/documents
+and pinned governance; land rights gate only documented world actions. Diplomatic
+text/decisions never execute or change Core authorization. Public map projections
+respect current visibility. There is no second economy ledger, model host or worker.
+See [bounded C contract](SOCIETY.md). D/E/F and remaining GCME work are retained.
+
 ## Cognitive Memory Engine extension (2026-12-11)
 
 GCME extends Core/Civilization and integrates with D. The complete

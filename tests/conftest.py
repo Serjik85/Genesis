@@ -64,6 +64,7 @@ def client(db_url):
 
         initialize_world(conn, "main")
         conn.execute("UPDATE civ_material_policy SET value='{}'::jsonb,version=1")
+        conn.execute("UPDATE civ_soc_policy SET value='{}'::jsonb,version=1")
         conn.execute("UPDATE platform_policy SET value=%s", (Jsonb(Policy().model_dump()),))
         conn.execute("UPDATE stream_head SET cursor=0")
         conn.execute("INSERT INTO usage(kind,subject) VALUES('global','global')")

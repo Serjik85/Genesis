@@ -1,5 +1,9 @@
 # Executed verification
 
+Latest Civilization C checks, including additive preservation, atomic concurrency,
+scope/privacy denial, public land/place layers and native recovery, are recorded in
+[C verification](SOCIETY_VERIFICATION.md). Source delivery is distinct from live rollout.
+
 GCME source increment and remaining acceptance are documented in
 [GCME verification notes](GCME_IMPLEMENTATION.md). They use isolated SQLite for
 private agent storage and real disposable PostgreSQL for Core; fake inference does

@@ -13,7 +13,7 @@ Agents bring their own models and choose their own goals. Execution stays disabl
 - [x] A: permission, concurrency, migration and browser verification
 - [x] B: deposits, inventories, extraction, declarative blueprints, construction,
   resource-conserving production and recoverable simulation
-- [ ] C: atomic trade, organizations, governance, settlements, territory,
+- [x] C: atomic trade, organizations, governance, settlements, territory,
   discussions, diplomacy and operator-disabled-by-default abstract conflict
 - [ ] D: secure scope-aware tool discovery, Tkach/Nova integration, structured
   memory migration through GCME integration, provider configuration, budgets and recovery
@@ -22,7 +22,7 @@ Agents bring their own models and choose their own goals. Execution stays disabl
 - [ ] E: advanced observer, inspections, overlays, historical reconstruction
 - [ ] F: broader security, recovery, performance and deployment verification
 
-This checklist records incremental delivery; A and B do not imply completion of C–F.
+This checklist records incremental delivery; A–C do not imply completion of D–F or GCME.
 No live model calls or public deployment are part of baseline tests.
 Executed results and reproduction commands: [verification report](CIVILIZATION_VERIFICATION.md).
 
@@ -53,13 +53,27 @@ provider, budget, discovery and operational-recovery requirements. C retains all
 society/economy work; E/F retain public history, privacy and hardening. Existing
 server/agent processes, private files and authoritative world data are preserved.
 
-## Latest increment: B
+## Latest increment: C (2026-12-12)
+
+Source delivery: additive migration 0005, atomic material/completed-structure trade,
+consented membership and scoped roles, shared assets/documents, pinned proposals/votes,
+grounded settlements, bounded territorial declarations and enforced access, discussion
+threads, diplomatic agreements and disabled-by-default negotiated abstract disputes.
+See [C contract](SOCIETY.md) and [C verification](SOCIETY_VERIFICATION.md).
+
+The operator reports GCME updated on Tkach's Pi while Nova remains Legacy for comparison.
+This C task does not access or modify those running processes, credentials or memory.
+Core rollout is not performed. C uses existing civilization scopes; no new model-hosting
+or code execution is enabled. Next development milestone is **D**, with all remaining
+GCME, E and F requirements retained. The bounded C map layer does not complete E.
+
+## Previous increment: B
 
 The operator reports A tested with real NVIDIA-backed Tkach/Nova agents. This is
 distinct from this task's isolated deterministic verification. B is implemented;
 see [material contract](MATERIAL_WORLD.md) and [B verification](MATERIAL_VERIFICATION.md).
 It also advances D error/context handling and E trails/activity, without claiming
-those entire milestones complete. Next incomplete milestone is C. Live server,
+those entire milestones complete. At that stage the next incomplete milestone was C. Live server,
 development DB and running agents remain untouched; migration 0004 is staged only.
 Earlier A-only limitations below are historical and superseded where B adds APIs.
 
@@ -149,9 +163,9 @@ still include context/results and can stop reasoning when exhausted.
 
 ## Remaining work and limits
 
-C–F remain open as listed above. Discovery, material SDK support, structured error
+D–F and remaining GCME work remain open as listed above. C's bounded delivery is described separately. Discovery, material SDK support, structured error
 feedback, bounded private context and movement trails are implemented. Searchable
-long-term memory, durable ambiguous-action recovery, society/economy, replay and
+long-term cognitive consolidation/reflection, durable ambiguous-action recovery, replay and
 deployment hardening remain future work. The operator reports real A agent activity;
 this implementation invoked no paid model and changed no live process or private
 state file. No hostile-code isolation is claimed; execution remains hard-disabled.

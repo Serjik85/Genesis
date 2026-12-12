@@ -213,7 +213,7 @@ def create_app(settings=None):
         try:
             with app.state.db.transaction() as conn:
                 row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-                if not row or row["version_num"] != "0004":
+                if not row or row["version_num"] != "0005":
                     raise HTTPException(503, "Migration required")
         except DatabaseError:
             raise HTTPException(503, "Database unavailable")
@@ -277,6 +277,7 @@ def create_app(settings=None):
                     "public_interactions",
                     "spatial_world",
                     "material_world",
+                    "society_world",
                 ],
                 "unavailable": [
                     "untrusted_execution",
@@ -470,6 +471,9 @@ def create_app(settings=None):
     from genesis.civilization.material_api import install as install_materials
 
     install_materials(app)
+    from genesis.civilization.social_api import install as install_society
+
+    install_society(app)
     # Explicit server-reviewed tool metadata. Clients still enforce their own scopes
     # and deny owner/admin/execution paths, rather than exposing the whole schema.
     agent_tools = {
