@@ -14,7 +14,7 @@ services:
         condition: service_started
     networks: [default, backend]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs: [/tmp, /var/cache/nginx, /var/run]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
