@@ -1,0 +1,68 @@
+"""Release packing and stopped-agent backup on synthetic paths only."""
+
+import ast
+import json
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from genesis_sdk.memory import LocalMemoryStore
+
+from tools.tkach_gcme_release import backup, build, check, memory_fingerprint, readonly
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def test_release_allowlist_excludes_other_agents_servers_and_private_files(tmp_path):
+    release = tmp_path / "release"
+    build(REPO, release)
+    paths = [p.relative_to(release).as_posix() for p in release.rglob("*") if p.is_file()]
+    assert "_runtime/genesis_sdk/memory/cognition.py" in paths
+    assert "_runtime/gcme_runtime.py" in paths and "uv.lock" in paths
+    assert not any(
+        "Nova" in p or p.startswith("genesis/") or p.endswith((".env", ".sqlite3", "state.json"))
+        for p in paths
+    )
+    for path in release.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        ast.parse(source, feature_version=(3, 13))
+        compile(source, str(path), "exec")
+    with pytest.raises(FileExistsError):
+        build(REPO, release)
+    (release / "_runtime" / "gcme_runtime.py").write_text("# altered after packaging\n")
+    with pytest.raises(ValueError, match="checksum"):
+        check(release)
+
+
+def test_wal_backup_preserves_identity_history_intentions_and_never_initializes_missing_memory(tmp_path):
+    app = tmp_path / "Tkach"
+    app.mkdir()
+    store = LocalMemoryStore(app / "memory.sqlite3", "existing-id")
+    key = store.put("episodic", "Original observation")
+    store.revise(key, 1, summary="Explicit correction")
+    store.set_state("identity", {"interests": ["Self chosen"]})
+    store.set_state("working", {"intentions": ["Keep my intention"]})
+    (app / ".env").write_text("FIXTURE_ONLY=private-local-config\n")
+    (app / "state.json").write_text('{"cursor":123}')
+    # Keep a reader alive so committed data remains in WAL while the snapshot is made.
+    with closing(readonly(app / "memory.sqlite3")) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM memories").fetchone()
+        store.put("semantic", "Committed WAL knowledge")
+        out = tmp_path / "backup"
+        backup(app, out)
+        reader.execute("ROLLBACK")
+    with closing(readonly(app / "memory.sqlite3")) as conn:
+        live = memory_fingerprint(conn)
+    assert json.loads((out / "backup.json").read_text())["memory"] == live
+    saved = LocalMemoryStore(out / "memory.sqlite3", "existing-id")
+    assert len(saved.history(key)) == 2
+    assert saved.state("working")["value"] == {"intentions": ["Keep my intention"]}
+    assert saved.state("identity")["value"] == {"interests": ["Self chosen"]}
+    assert saved.search("Committed")["items"]
+    assert (out / ".env").read_bytes() == (app / ".env").read_bytes()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError):
+        backup(empty, tmp_path / "missing-backup")
+    assert not (empty / "memory.sqlite3").exists()

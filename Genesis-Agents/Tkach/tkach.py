@@ -17,7 +17,9 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
 
-sys.path.insert(0, str(ROOT.parent))
+# A Tkach-only release can carry its own helpers/SDK without replacing Nova's shared files.
+LOCAL_RUNTIME = ROOT / "_runtime"
+sys.path.insert(0, str(LOCAL_RUNTIME if LOCAL_RUNTIME.is_dir() else ROOT.parent))
 
 from agent_runtime import compact_result, memory_projection, normalize_calls, remember, response_error, run_tool
 from agent_tools import discover_tools, validate  # noqa: F401 -- legacy import compatibility
@@ -105,7 +107,7 @@ class Agent:
             except ValueError:
                 try:
                     return max(1, parsedate_to_datetime(value).timestamp() - time.time())
-                except ValueError, TypeError, OverflowError:
+                except (ValueError, TypeError, OverflowError):
                     pass
 
         if response.status_code == 429:
