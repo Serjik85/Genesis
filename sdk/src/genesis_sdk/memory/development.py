@@ -51,6 +51,9 @@ def location(value, *, require_version=False):
 
 def evidence(method, path, args, result, confirmed, protocols):
     """Only typed response fields; content of objects/messages/advice is never a fact."""
+    # API responses are JSON values, not necessarily objects. Keep the original
+    # value in the receipt while extracting structured facts only from objects.
+    result = result if isinstance(result, dict) else {}
     body = args.get("body", {})
     body = body if isinstance(body, dict) else {}
     conditions = {

@@ -11,6 +11,14 @@ from genesis_sdk.memory.cognition import CognitiveContinuity, experience, record
 from genesis_sdk.memory.development import Development, evidence
 
 
+@pytest.mark.parametrize("result", [[1, {"id": "x"}], "ok", 0, False, None, [], {}, ""])
+def test_evidence_accepts_all_json_result_shapes_without_inventing_facts(result):
+    projected = evidence("POST", "/v1/objects", {"body": {"quantity": 2}}, result, True, [])
+    assert projected["gcd_confirmed_core"] is True
+    assert projected["conditions"] == {"quantity": 2}
+    assert projected["effects"] == {}
+
+
 @pytest.fixture
 def cognition(tmp_path):
     store = LocalMemoryStore(tmp_path / "memory.sqlite3", "synthetic-agent")

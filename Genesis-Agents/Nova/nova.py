@@ -159,6 +159,8 @@ class Agent:
                 raise APIError(source, 503, 60) from None
 
             if response.is_success:
+                if client is self.genesis and not response.content:
+                    return None
                 try:
                     return response.json()
                 except ValueError:

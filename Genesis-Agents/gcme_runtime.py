@@ -499,18 +499,39 @@ class CognitiveRuntime:
         finally:
             self.current_key = None
         clean = sanitize(result, agent.secrets)
+        action_id = pending_key or uuid.uuid4().hex
+        if pending_key and confirmed and operation:
+            # The remote mutation has returned. Commit its minimal local receipt
+            # before optional evidence, memory or STRC processing can fail.
+            from genesis_sdk.memory.cognition import record_activity
+
+            with self.store.transaction() as conn:
+                self.store._owner(conn)
+                pending = self.store.state("pending_commands")["value"] or {}
+                pending.pop(pending_key, None)
+                self.store._set_state(conn, "pending_commands", pending)
+                record_activity(
+                    self.store, conn, name, operation[0], args, clean, action_id, confirmed=True
+                )
         activity(
             agent, "core_tool", name=name, outcome="success" if succeeded else "error", confirmed=confirmed
         )
-        action_id = pending_key or uuid.uuid4().hex
         details = (
             experience(operation[0], operation[1], name, args, clean, success=succeeded) if operation else {}
         )
         if operation:
             from genesis_sdk.memory.development import evidence
 
-            details.update(evidence(operation[0], operation[1], args, clean, confirmed, protocols))
-        # Record result + clear confirmed command outcome in the same local transaction.
+            try:
+                details.update(evidence(operation[0], operation[1], args, clean, confirmed, protocols))
+            except Exception as error:  # noqa: BLE001 - optional projection must not strand a confirmed write
+                # The API call may already have mutated the world. Never let
+                # optional evidence projection bypass the receipt transaction.
+                activity(agent, "evidence_projection_error", error_type=type(error).__name__)
+                details.update(
+                    gcd_confirmed_core=bool(confirmed), conditions={}, effects={}, protocols=[]
+                )
+        # Enrich the durable receipt; deterministic local failures clear their pending entry here.
         with self.store.transaction() as conn:
             self.store._owner(conn)
             memory_id = self.store._put(
@@ -522,7 +543,7 @@ class CognitiveRuntime:
                 trusted=True,
                 verification_status="observed",
             )
-            if pending_key:
+            if pending_key and not confirmed:
                 pending = self.store.state("pending_commands")["value"] or {}
                 pending.pop(pending_key, None)
                 self.store._set_state(conn, "pending_commands", pending)
@@ -544,7 +565,11 @@ class CognitiveRuntime:
                         conn,
                         "gcd_inventory",
                         {
-                            "items": clean.get("items", [])[:64],
+                            "items": (
+                                clean["items"][:64]
+                                if isinstance(clean, dict) and isinstance(clean.get("items"), list)
+                                else []
+                            ),
                             "source": "memory:" + memory_id,
                             "observed_at": self.store.clock(),
                             "historical_snapshot_not_current_balance": True,
@@ -605,7 +630,8 @@ class CognitiveRuntime:
                 "world": "not_present" if getattr(error, "status", None) == 404 else "unknown",
                 "error": getattr(error, "details", None) or {"message": "Current observation unavailable"},
             }
-        position = value.get("position", {})
+        position = value.get("position", {}) if isinstance(value, dict) else {}
+        position = position if isinstance(position, dict) else {}
         evidence = experience(
             "GET",
             "/v1/civilization/worlds/{world_id}/nearby",

@@ -105,6 +105,13 @@ def test_model_retries_are_charged_and_bounded_before_each_actual_wire_attempt(d
         )
 
 
+def test_empty_successful_core_response_is_json_null(d_agent):
+    agent, _ = d_agent
+    with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(204))) as client:
+        agent.genesis = client
+        assert agent.request(client, "GET", "https://core.example/empty") is None
+
+
 def test_token_limit_prevents_network_work_without_changing_original_memory(d_agent, monkeypatch):
     agent, _ = d_agent
     original = json.loads(agent.file.read_text())

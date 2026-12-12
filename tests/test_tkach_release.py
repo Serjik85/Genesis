@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 import sqlite3
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from genesis_sdk.memory import LocalMemoryStore
 from genesis_sdk.runtime import Journal
 
 from tools.tkach_gcme_release import (
+    archive,
     backup,
     build,
     check,
@@ -144,6 +146,28 @@ def test_independent_nova_legacy_release_shares_exact_sdk_and_preserves_source(t
         hashlib.sha256((app / "state.json").read_bytes()).hexdigest()
     )
     assert not (app / "memory.sqlite3").exists()
+
+
+def test_orion_release_uses_shared_sdk_and_has_no_other_identity_or_bytecode(tmp_path):
+    manifests = {}
+    for agent in ("Tkach", "Nova", "Orion"):
+        release = tmp_path / agent
+        build(REPO, release, agent)
+        manifests[agent] = json.loads((release / "manifest.json").read_text())
+        assert (release / f"{agent.lower()}.py").is_file()
+        assert not any(
+            path.suffix == ".pyc" or "__pycache__" in path.parts
+            for path in release.rglob("*")
+        )
+    assert len({m["sdk_sha256"] for m in manifests.values()}) == 1
+    assert "Nova" not in (tmp_path / "Orion" / "orion.py").read_text()
+    assert "Nova" not in (REPO / "Genesis-Agents" / "Orion" / ".env.example").read_text()
+    output = tmp_path / "orion.zip"
+    archive(tmp_path / "Orion", output)
+    with zipfile.ZipFile(output) as bundle:
+        assert "orion.py" in bundle.namelist()
+        assert not any("__pycache__" in n or n.endswith(".pyc") for n in bundle.namelist())
+        assert not any(n.endswith((".env", ".sqlite3", "state.json")) for n in bundle.namelist())
 
 
 def test_standalone_nova_social_backup_retains_unknown_schema_and_receipts(tmp_path):

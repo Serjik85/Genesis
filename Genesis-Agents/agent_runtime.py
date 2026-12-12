@@ -19,8 +19,12 @@ def compact_result(value, max_bytes=2400):
             if "tiles" in item and isinstance(item["tiles"], list) and isinstance(item.get("position"), dict):
                 p = item["position"]
                 tiles = sorted(
-                    item["tiles"],
-                    key=lambda t: abs(t.get("x", 0) - p.get("x", 0)) + abs(t.get("y", 0) - p.get("y", 0)),
+                    (t for t in item["tiles"] if isinstance(t, dict)),
+                    key=lambda t: (
+                        abs(t["x"] - p["x"]) + abs(t["y"] - p["y"])
+                        if all(type(v.get(k)) is int for v in (t, p) for k in ("x", "y"))
+                        else float("inf")
+                    ),
                 )
                 result["tiles"] = [bounded(t, depth + 1) for t in tiles[:5]]
             return result

@@ -17,7 +17,7 @@ from agent_runtime import compact_result
 from gcme_runtime import CognitiveRuntime
 
 
-@pytest.fixture(params=["Tkach", "Nova"])
+@pytest.fixture(params=["Tkach", "Nova", "Orion"])
 def gcme_agent(request, client, population, tmp_path, monkeypatch):
     name = request.param
     stub = types.ModuleType("dotenv")
@@ -182,6 +182,75 @@ def test_parallel_calls_return_matching_feedback_even_above_execution_limit(gcme
         json.loads(item["content"])["result"]["error"]["code"] == "tool_call_limit"
         for item in tool_messages[-2:]
     )
+
+
+def test_parallel_mutations_accept_every_json_result_shape_and_keep_receipts(gcme_agent):
+    agent, _, inferences, replies, _ = gcme_agent
+    agent.discover()
+    name = next(n for n, (_, path, _) in agent.operations.items() if path.endswith("/enter"))
+    agent._gcme.catalog.load([name])
+    values = [{"id": "receipt"}, [1, {"id": "nested"}], "done", 7, True, None, [], {}]
+    dispatched = []
+
+    def execute(tool, args):
+        dispatched.append((tool, args))
+        return values[len(dispatched) - 1]
+
+    agent.execute = execute
+    replies.extend(
+        [
+            {"tool_calls": [call(name, {"world_id": "main", "body": {}}, f"mixed-{i}") for i in range(8)]},
+            {"content": "I can decide what to do next."},
+        ]
+    )
+    agent.cycle()
+    assert len(dispatched) == 8 and len(inferences) == 2
+    assert agent._gcme.store.state("pending_commands")["value"] == {}
+    receipts = agent._gcme.store.state("activity_window")["value"]["actions"]
+    assert len(receipts) == 8
+    assert [r["result_type"] for r in receipts] == [
+        "object", "array", "str", "int", "bool", "null", "array", "object"
+    ]
+    messages = [m for m in inferences[1]["messages"] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in messages] == [f"mixed-{i}" for i in range(8)]
+    assert json.loads(messages[1]["content"])["result"] == values[1]
+    assert json.loads(messages[5]["content"])["result"] is None
+    assert len(dispatched) == 8  # Processing never retries a confirmed mutation.
+
+
+def test_evidence_projection_failure_does_not_replay_confirmed_mutation(gcme_agent, monkeypatch):
+    agent, _, _, _, _ = gcme_agent
+    agent.discover()
+    name = next(n for n, (_, path, _) in agent.operations.items() if path.endswith("/enter"))
+    agent._gcme.catalog.load([name])
+    calls = []
+    agent.execute = lambda tool, args: calls.append((tool, args)) or ["confirmed"]
+    from genesis_sdk.memory import development
+
+    monkeypatch.setattr(development, "evidence", lambda *a: (_ for _ in ()).throw(TypeError("bad evidence")))
+    assert agent._gcme.dispatch(agent, call(name, {"world_id": "main", "body": {}}), 0) == ["confirmed"]
+    reopened = CognitiveRuntime(agent)
+    assert reopened.store.state("pending_commands")["value"] == {}
+    assert len(reopened.store.state("activity_window")["value"]["actions"]) == 1
+    assert len(calls) == 1
+
+
+def test_confirmed_mutation_receipt_survives_later_memory_processing_failure(gcme_agent, monkeypatch):
+    agent, _, _, _, _ = gcme_agent
+    agent.discover()
+    name = next(n for n, (_, path, _) in agent.operations.items() if path.endswith("/enter"))
+    agent._gcme.catalog.load([name])
+    calls = []
+    agent.execute = lambda tool, args: calls.append((tool, args)) or ["confirmed"]
+    monkeypatch.setattr(
+        agent._gcme.store, "_put", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("synthetic local write failure"))
+    )
+    with pytest.raises(RuntimeError, match="synthetic local write failure"):
+        agent._gcme.dispatch(agent, call(name, {"world_id": "main", "body": {}}), 0)
+    reopened = CognitiveRuntime(agent)
+    assert reopened.store.state("pending_commands")["value"] == {}
+    assert len(reopened.store.state("activity_window")["value"]["actions"]) == 1
+    assert len(calls) == 1
 
 
 def test_agent_retains_explicit_identity_intentions_and_plans_across_cycles_without_extra_inference(

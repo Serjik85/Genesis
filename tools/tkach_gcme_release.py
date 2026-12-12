@@ -1,4 +1,4 @@
-"""Build independent Tkach/Nova bundles; offline preflight and consistent private backup.
+"""Build independent Tkach/Nova/Orion bundles; offline preflight and consistent private backup.
 
 No command starts an agent, loads .env, contacts a model/server, or deploys a release.
 """
@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import zipfile
 from contextlib import closing
 from pathlib import Path
 
@@ -21,9 +22,10 @@ PRIVATE = (".env", "state.json", "activity.jsonl")
 
 
 def files_for(agent):
-    if agent not in ("Tkach", "Nova"):
-        raise ValueError("Agent must be Tkach or Nova")
-    return (agent.lower() + ".py", *COMMON_FILES)
+    if agent not in ("Tkach", "Nova", "Orion"):
+        raise ValueError("Agent must be Tkach, Nova or Orion")
+    files = (agent.lower() + ".py", *COMMON_FILES)
+    return (*files, ".env.example") if agent == "Orion" else files
 
 
 def digest(path):
@@ -109,12 +111,38 @@ def build(repo, output, agent="Tkach"):
     }
 
 
+def archive(release, output):
+    """Pack only verified, manifest-listed files; never include private state or bytecode."""
+    if output.exists():
+        raise FileExistsError("Release archive must be new")
+    manifest_path = release / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    files_for(manifest["agent"])
+    for name, expected in manifest["files"].items():
+        path = (release / name).resolve()
+        if (
+            not path.is_relative_to(release.resolve())
+            or path.suffix == ".pyc"
+            or "__pycache__" in path.parts
+            or digest(path) != expected
+        ):
+            raise ValueError("Release contains an unexpected or modified file")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for name in sorted(manifest["files"]):
+            bundle.write(release / name, name)
+        bundle.write(manifest_path, "manifest.json")
+    return {"agent": manifest["agent"], "archive_sha256": digest(output)}
+
+
 def check(release, app=None, baseline=None, journal=None, social_journal=None, registration_file=None):
     if baseline and not app:
         raise ValueError("A baseline comparison requires --app")
     if sys.version_info[:2] < (3, 13):
         raise RuntimeError("Run preflight with Python 3.13 or newer")
     manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    if any(p.suffix == ".pyc" or "__pycache__" in p.parts for p in release.rglob("*")):
+        raise ValueError("Release contains Python bytecode")
     selected = files_for(manifest.get("agent", "Tkach"))
     if not set(selected).issubset(manifest["files"]):
         raise ValueError("Release manifest lacks the selected agent entrypoint or lockfile")
@@ -129,6 +157,7 @@ def check(release, app=None, baseline=None, journal=None, social_journal=None, r
     for module in ("httpx", "dotenv", "ssl", "sqlite3"):
         importlib.import_module(module)
     runtime = release / "_runtime"
+    sys.dont_write_bytecode = True
     sys.path.insert(0, str(runtime))
     for module in ("agent_runtime", "agent_tools", "gcme_runtime"):
         importlib.import_module(module)
@@ -298,7 +327,10 @@ def main():
     make = sub.add_parser("build")
     make.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     make.add_argument("--output", type=Path, required=True)
-    make.add_argument("--agent", choices=("Tkach", "Nova"), default="Tkach")
+    make.add_argument("--agent", choices=("Tkach", "Nova", "Orion"), default="Tkach")
+    pack = sub.add_parser("archive")
+    pack.add_argument("--release", type=Path, required=True)
+    pack.add_argument("--output", type=Path, required=True)
     verify = sub.add_parser("check")
     verify.add_argument("--release", type=Path, required=True)
     verify.add_argument("--app", type=Path)
@@ -311,7 +343,7 @@ def main():
     save = sub.add_parser("backup")
     save.add_argument("--app", type=Path, required=True)
     save.add_argument("--output", type=Path, required=True)
-    save.add_argument("--agent", choices=("Tkach", "Nova"), default="Tkach")
+    save.add_argument("--agent", choices=("Tkach", "Nova", "Orion"), default="Tkach")
     save.add_argument(
         "--journal", type=Path, help="Explicit custom/shared runtime journal; never inferred from .env"
     )
@@ -320,6 +352,8 @@ def main():
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.repo, args.output, args.agent)
+    elif args.command == "archive":
+        result = archive(args.release, args.output)
     elif args.command == "check":
         result = check(
             args.release, args.app, args.baseline, args.journal, args.social_journal, args.registration_file
