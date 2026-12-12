@@ -2,6 +2,10 @@
 
 ## GCME extension and early memory priority (2026-12-11)
 
+2026-12-12: [focused GCME overnight-test correction](GCME_IMPLEMENTATION.md) improves
+autonomous continuity and evidence handling without extra LLM requests. A–F and all
+unfinished stages retain their scope and order; Civilization C remains next.
+
 The owner adds **GCME — Genesis Cognitive Memory Engine** as a separate milestone,
 extending the existing architecture. The complete [owner specification](COGNITIVE_MEMORY_ENGINE.md)
 is preserved verbatim. See the [implementation status and dependency map](GCME_IMPLEMENTATION.md)

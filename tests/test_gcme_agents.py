@@ -113,6 +113,149 @@ def test_actual_agents_gcme_context_tools_usage_current_state_and_preservation(g
     assert all(r["reasoning_tokens"] == 3 and r["cached_tokens"] == 100 for r in usage)
 
 
+def test_agent_retains_explicit_identity_intentions_and_plans_across_cycles_without_extra_inference(
+    gcme_agent,
+):
+    agent, _, inferences, replies, _ = gcme_agent
+    agent.discover()
+    version = agent._gcme.store.state("working")["version"]
+    replies.extend(
+        [
+            {
+                "tool_calls": [
+                    call(
+                        "gcme_state_patch",
+                        {
+                            "key": "working",
+                            "value": {"plans": ["A plan I freely chose"]},
+                            "expected_version": version,
+                        },
+                        "patch",
+                    ),
+                    call(
+                        "gcme_memory_write",
+                        {
+                            "kind": "working",
+                            "summary": "My voluntarily chosen intention",
+                            "intention": "open",
+                        },
+                        "intention",
+                    ),
+                    call(
+                        "gcme_memory_write",
+                        {"kind": "identity", "summary": "My personally chosen interest"},
+                        "identity",
+                    ),
+                ]
+            },
+            {"content": "No further action chosen."},
+            {"content": "Taking no action is valid."},
+        ]
+    )
+    agent.cycle()
+    agent._gcme = CognitiveRuntime(agent)  # Restart the adapter, never a deployed process.
+    agent.cycle()
+    assert len(inferences) == 3  # Exactly the scripted autonomous responses, no reflection request.
+    payload = json.loads(inferences[-1]["messages"][1]["content"])
+    assert payload["human_request"] is False
+    state = payload["working_memory"]["personal"]["value"]
+    assert state["plans"] == ["A plan I freely chose"]
+    assert state["goals"] == ["Keep my own chosen goal"]
+    assert next(iter(state["intentions"].values()))["summary"] == "My voluntarily chosen intention"
+    identity = payload["identity"]["private_preferences"]["value"]
+    assert identity["runtime_identity"]["operating_mode"] == "autonomous_inhabitant"
+    assert identity["memory_notes"][0]["summary"] == "My personally chosen interest"
+    assert all(len(json.dumps(p).encode()) < 32768 for p in inferences)
+
+
+def test_fresh_position_survives_compaction_and_old_positions_never_replace_unknown_state(gcme_agent):
+    from genesis_sdk.memory import RecallEngine, RecallPolicy
+
+    agent, _, inferences, replies, _ = gcme_agent
+    agent.discover()
+    old = agent._gcme.store.put("episodic", '{"position":{"x":99,"y":99,"version":1}}', created_at=1700000000)
+    agent._gcme.recall = RecallEngine(
+        agent._gcme.store, RecallPolicy(probability=1, minimum_age_seconds=0), seed=3
+    )
+    original_request = agent.request
+    available = [True]
+
+    def observe(client, method, path, **kwargs):
+        if path.endswith("/nearby"):
+            if not available[0]:
+                raise RuntimeError("Synthetic observation unavailable")
+            return {
+                "position": {"x": 5, "y": 6, "version": 9},
+                "tiles": [{"x": n, "y": 6, "terrain": "forest", "passable": True} for n in range(169)],
+                "agents": [{"name": "x" * 5000}] * 20,
+            }
+        return original_request(client, method, path, **kwargs)
+
+    agent.request = observe
+    replies.extend([{"content": "No action chosen."}, {"content": "No action chosen."}])
+    agent.cycle()
+    payload = json.loads(inferences[-1]["messages"][1]["content"])
+    assert payload["current_observations"]["state"]["world"]["position"] == {"x": 5, "y": 6, "version": 9}
+    assert all(r["memory_id"] != old for r in payload["historical_recollections"])
+    assert "99" not in json.dumps(payload["recent_experiences"])
+    available[0] = False
+    agent.cycle()
+    payload = json.loads(inferences[-1]["messages"][1]["content"])
+    world = payload["current_observations"]["state"]["world"]
+    assert world["world"] == "unknown" and "position" not in world
+    assert agent._gcme.store.get(old)["summary"] == '{"position":{"x":99,"y":99,"version":1}}'
+    assert agent._gcme.store.search(kind="semantic")["items"]  # Maintenance ran on the next cycle.
+    assert len(inferences) == 2
+
+
+def test_movement_loop_feedback_does_not_forbid_agent_selected_actions(gcme_agent):
+    agent, _, inferences, replies, _ = gcme_agent
+    agent.discover()
+    move = next(n for n, (_, p, _) in agent.operations.items() if p.endswith("/move"))
+    agent._gcme.catalog.load([move])
+    executed = []
+
+    def chosen_action(name, args):
+        executed.append(args)
+        return {"x": args["body"]["x"], "y": 1, "version": len(executed) + 1}
+
+    agent.execute = chosen_action
+    replies.extend(
+        [
+            {
+                "tool_calls": [
+                    call(
+                        move,
+                        {"world_id": "main", "body": {"x": n % 2, "y": 1, "expected_version": n + 1}},
+                        str(n),
+                    )
+                    for n in range(6)
+                ]
+            },
+            {
+                "tool_calls": [
+                    call(
+                        move,
+                        {"world_id": "main", "body": {"x": 0, "y": 1, "expected_version": 7}},
+                        "continue",
+                    )
+                ]
+            },
+            {"content": "No further action chosen."},
+        ]
+    )
+    agent.cycle()
+    assert len(executed) == 7
+    payload = json.loads(inferences[1]["messages"][1]["content"])
+    assert any(v["type"] == "possible_movement_loop" for v in payload["working_memory"]["activity_feedback"])
+    assert payload["working_memory"]["personal"]["value"]["goals"] == ["Keep my own chosen goal"]
+    assert all(
+        not v["authoritative_for_current_position"]
+        for v in payload["current_observations"]["state"]["last_action_results"]
+    )
+    assert len(inferences) == 3 and agent._gcme.store.state("pending_commands")["value"] == {}
+
+
 def test_adapter_catalog_revocation_and_identity_isolation(gcme_agent, monkeypatch):
     agent, requests, _, _, _ = gcme_agent
     agent.discover()

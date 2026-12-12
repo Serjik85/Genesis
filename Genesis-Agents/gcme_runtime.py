@@ -109,6 +109,16 @@ LOCAL_TOOLS = [
         ["key"],
     ),
     schema(
+        "gcme_state_patch",
+        "Merge ONLY changed personal preferences or self-chosen goals/plans. Preserve other state. Save in this response.",
+        {
+            "key": {"type": "string", "enum": ["working", "identity"]},
+            "value": {"type": "object"},
+            "expected_version": {"type": "integer", "minimum": 0},
+        },
+        ["key", "value", "expected_version"],
+    ),
+    schema(
         "gcme_state_write",
         "Replace your private state explicitly, preserving goals you still want. No Core identity change.",
         {
@@ -141,6 +151,10 @@ class CognitiveRuntime:
             quota_bytes=int(os.getenv("GCME_QUOTA_BYTES", "134217728")),
         )
         migrate_legacy(self.store, agent.file, agent.file.with_name("activity.jsonl"))
+        from genesis_sdk.memory.cognition import CognitiveContinuity
+
+        self.continuity = CognitiveContinuity(self.store)
+        self.continuity.ensure(agent.name)
         self.builder = ContextBuilder(
             ContextBudget(
                 max_request_bytes=int(os.getenv("GCME_CONTEXT_BYTES", "32768")),
@@ -211,7 +225,7 @@ class CognitiveRuntime:
                 "next_offset": offset + 100 if offset + 100 < len(text) else None,
             }
         if name == "gcme_memory_write":
-            return {"id": self.store.put(**args), "verification_status": "agent_reported"}
+            return {"id": self.continuity.remember(**args), "verification_status": "agent_reported"}
         if name == "gcme_state_read":
             state = self.store.state(args["key"])
             text = json.dumps(state["value"], ensure_ascii=False)
@@ -225,6 +239,8 @@ class CognitiveRuntime:
             }
         if name == "gcme_state_write":
             return {"version": self.store.set_state(**args)}
+        if name == "gcme_state_patch":
+            return {"version": self.continuity.patch(**args)}
         if name == "gcme_diagnostics":
             result = self.store.diagnostics()
             result["recent_token_usage"] = result["recent_token_usage"][:1]
@@ -233,9 +249,11 @@ class CognitiveRuntime:
 
     def dispatch(self, agent, call, index):
         """Expected bad calls become feedback. Persistence failures still stop safely."""
+        from genesis_sdk.memory.cognition import experience, record_activity
         from genesis_sdk.memory.migration import sanitize
 
         pending_key = None
+        operation, name, args, succeeded = None, "", {}, False
         try:
             if index >= 8:
                 raise ValueError("At most eight calls per response")
@@ -247,6 +265,7 @@ class CognitiveRuntime:
             if name not in self.catalog.active:
                 raise ValueError("Load this permitted tool's schema using gcme_tools_search/load first")
             validate(args, self.catalog.operations[name][2]["argument_schema"])
+            operation = self.catalog.operations[name]
             # Record chosen commands before dispatch. Unknown outcomes survive restart; never auto-replay them.
             if self.catalog.operations[name][0] != "GET":
                 pending = self.store.state("pending_commands")["value"] or {}
@@ -263,6 +282,7 @@ class CognitiveRuntime:
                 self.store.set_state("pending_commands", pending)
                 self.current_key = pending_key
             result = agent.execute(name, args)
+            succeeded = not (isinstance(result, dict) and "error" in result)
         except (ValueError, KeyError, TypeError, RuntimeError, OverflowError) as error:
             status = getattr(error, "status", None)
             if (
@@ -282,6 +302,10 @@ class CognitiveRuntime:
         finally:
             self.current_key = None
         clean = sanitize(result, agent.secrets)
+        action_id = pending_key or uuid.uuid4().hex
+        details = (
+            experience(operation[0], operation[1], name, args, clean, success=succeeded) if operation else {}
+        )
         # Record result + clear confirmed command outcome in the same local transaction.
         with self.store.transaction() as conn:
             self.store._owner(conn)
@@ -289,7 +313,8 @@ class CognitiveRuntime:
                 conn,
                 "short_term",
                 compact_result(clean, 1600)[:2000],
-                source_refs=["api_call:" + hashlib.sha256(call["id"].encode()).hexdigest()],
+                source_refs=["api_call:" + action_id],
+                details=details,
                 trusted=True,
                 verification_status="observed",
             )
@@ -297,6 +322,11 @@ class CognitiveRuntime:
                 pending = self.store.state("pending_commands")["value"] or {}
                 pending.pop(pending_key, None)
                 self.store._set_state(conn, "pending_commands", pending)
+            if operation:
+                record_activity(self.store, conn, name, operation[0], args, clean, action_id)
+                world = args.get("world_id")
+                if succeeded and world and self.store.state("current_world_id")["value"] != world:
+                    self.store._set_state(conn, "current_world_id", world)
         return clean
 
     def sync(self, agent):
@@ -331,37 +361,74 @@ class CognitiveRuntime:
         agent.save()
 
     def observation(self, agent):
+        from genesis_sdk.memory.cognition import experience
+
         # Refresh after EVERY action, so recalled coordinates never override authoritative movement.
-        path = "/v1/civilization/worlds/main/nearby"
+        world = self.store.state("current_world_id")["value"] or "main"
+        path = f"/v1/civilization/worlds/{world}/nearby"
         permitted = any(
-            p == path.replace("main", "{world_id}") and m == "GET" for m, p, _ in agent.operations.values()
+            p == "/v1/civilization/worlds/{world_id}/nearby" and m == "GET"
+            for m, p, _ in agent.operations.values()
         )
         if not permitted:
             return {"world": "unavailable_or_not_permitted"}
         try:
             value = agent.request(agent.genesis, "GET", path, params={"limit": 5})
-            return json.loads(compact_result(value, 2400))
         except RuntimeError as error:
             return {
                 "world": "not_present" if getattr(error, "status", None) == 404 else "unknown",
                 "error": getattr(error, "details", None) or {"message": "Current observation unavailable"},
             }
+        position = value.get("position", {})
+        evidence = experience(
+            "GET",
+            "/v1/civilization/worlds/{world_id}/nearby",
+            "nearby",
+            {"world_id": world},
+            value,
+            success=True,
+        )
+        self.store.put(
+            "short_term",
+            "Observed nearby terrain through the current API.",
+            details=evidence,
+            trusted=True,
+            verification_status="observed",
+            source_refs=[
+                "observation:" + hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
+            ],
+        )
+        # The compact-result fallback may wrap or omit fields; position must remain first-class.
+        return {
+            "position": position,
+            "perception": json.loads(compact_result(value, 2400)),
+            "world_id": world,
+        }
 
     def cycle(self, agent):
         from genesis_sdk.memory import ContextBudgetExceeded
+        from genesis_sdk.memory.cognition import positional_history
         from genesis_sdk.memory.migration import sanitize
 
         self.sync(agent)
+        # One bounded maintenance transaction per cycle, without extra model requests.
+        self.recall.consolidate(limit=96)
         remaining = int(os.getenv("TOKEN_BUDGET", "64000"))
         results = []
         for index in range(int(os.getenv("MAX_MODEL_REQUESTS", "4"))):
             if index:
                 time.sleep(float(os.getenv("MODEL_REQUEST_INTERVAL", "15")))
+            self.continuity.ensure(agent.name)
             working = self.store.state("working")
             private_identity = self.store.state("identity")
             current = self.observation(agent)
             position = current.get("position", {})
-            recalled = self.recall.select(world_id="main", x=position.get("x"), y=position.get("y"))
+            recalled = self.recall.select(
+                world_id=current.get("world_id", "main"),
+                x=position.get("x"),
+                y=position.get("y"),
+                exclude_positions=True,
+            )
             agent.tools = self.tools()
             try:
                 context = self.builder.build(
@@ -376,10 +443,14 @@ class CognitiveRuntime:
                     working={
                         "personal": working,
                         "unresolved_commands": self.store.state("pending_commands"),
+                        "activity_feedback": (self.store.state("activity_window")["value"] or {}).get(
+                            "feedback", []
+                        ),
                     },
                     recent=[
                         {"summary": m["summary"], "verification_status": m["verification_status"]}
                         for m in self.store.recent(4)
+                        if not positional_history(m)
                     ],
                     recollections=recalled,
                     catalog=agent.capabilities.get("available", []),
@@ -410,7 +481,12 @@ class CognitiveRuntime:
             for call_index, call in enumerate(calls[:9]):
                 result = self.dispatch(agent, call, call_index)
                 results.append(
-                    {"tool": call["function"]["name"], "result": json.loads(compact_result(result, 1200))}
+                    {
+                        "tool": call["function"]["name"],
+                        "result": json.loads(compact_result(result, 1200)),
+                        "context_type": "historical_action_receipt",
+                        "authoritative_for_current_position": False,
+                    }
                 )
             # Rebuild bounded context with the next active schemas; do not resend a growing transcript.
         agent.log("GCME cycle completed")

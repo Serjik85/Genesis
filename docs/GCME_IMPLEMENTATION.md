@@ -13,13 +13,94 @@ not replacements for Civilization A/F.
 | GCME-A foundation | Optional SDK module, seven typed layers, per-identity SQLite, indexed queries, evidence/confidence/timestamps, revisions, logical quotas, recoverable archive, backup, paginated export/import, legacy migration | Operational retention policy, authenticated optional server-hosted adapter evaluation, deployment acceptance |
 | GCME-B context | Essential identity/goals/pending actions preserved, bounded current observations, recent deduplication, historical labels, provider token accounting, progressive schemas and cache invalidation | Real-provider before/after token and cost comparison, broader provider/tokenizer calibration |
 | GCME-C recall | Seeded spontaneous unrelated recall, associative/spatial/social candidates, reflective/intentional reads, occasional unfinished-intention recall, age/importance/novelty weighting and cooldown | Larger behavioral/long-run evaluation and full preference integration in autonomous clients |
-| GCME-D consolidation/reflection | Deterministic evidence-preserving short-term to episodic structural consolidation; explicit semantic/procedural/social writes and superseding corrections | Policy-driven scheduling, higher-level multi-record semantic/procedural consolidation, optional external-model reflection with dedicated budget, diagnostics UI |
+| GCME-D consolidation/reflection | Scheduled bounded episodic consolidation, typed terrain facts and evidence-backed API usage procedures; explicit semantic/procedural/social writes and corrections | Broader unstructured consolidation, optional external-model reflection with dedicated budget, retention policy and diagnostics UI |
 | GCME-E integration/verification | Opt-in Tkach/Nova adapter, legacy default, actual Core API tests on disposable PostgreSQL, fake external inference, migration/crash/isolation/10k-record/100-cycle tests | Approved live adoption, sustained multi-agent/provider runs, production recovery/performance evidence |
 
 No stage is declared production-complete on these isolated results. There are no
 automatic professions, goals, personalities, skill levels or rewards. A recollection
 is optional historical data, including an old unresolved intention; it never creates
 a new active goal. No consciousness or human-equivalence claim is made.
+
+## Focused overnight-test correction (2026-12-12)
+
+The operator reported assistant-role drift, empty identity/working states, 2,373
+memories dominated by short-term/imported episodes, stale-coordinate recall and
+repeated movement. These counts are operator evidence, not a local database inspection.
+No deployed memory was opened, imported, rewritten or repaired during this task;
+no Raspberry Pi deployment, agent/server restart or production migration was performed.
+
+Code inspection confirmed five gaps:
+
+1. The GCME system prompt did not explicitly distinguish autonomous observations
+   from human chat requests. Empty migration input produced empty personal state.
+2. `gcme_memory_write(kind="working"/"identity")` wrote records but did not bridge
+   them into essential personal state. Free-form prose remained history, not a plan.
+3. `RecallEngine.consolidate()` was never called by the autonomous cycle and could
+   only copy records into episodic memory. There was no structured knowledge extraction.
+4. Old position receipts re-entered recent/spontaneous context. Compaction could wrap
+   current position in `data`, so runtime spatial lookup missed it. Old action receipts
+   also appeared alongside current observations.
+5. No bounded activity window compared repeated outcomes or movement cycles.
+
+The source correction adds:
+
+- An autonomous, non-chat system contract on every request, with no assigned goal
+  or profession and the choice to do nothing. Missing identity scaffold stores the
+  existing agent ID/name/operating mode; missing working scaffold has empty goals,
+  plans and intentions. Existing personal values are retained. Historical prose and
+  old abandoned intentions never automatically become active goals.
+- `gcme_state_patch` merges explicitly chosen changes with optimistic version checks.
+  Existing `gcme_state_write` replacement semantics remain compatible. Current working/
+  identity memory writes also preserve bounded personal notes; explicit intentions
+  retain IDs/status/evidence references. Superseding an intention retains its source.
+  Narrative is not guessed into goals: the prompt asks the agent to save chosen plans
+  through advertised tools in its existing response. Hidden reasoning is never parsed.
+- One consolidation transaction at cycle start, handling at most **96** raw,
+  non-archived short-term records. It retains source records/verification and creates
+  durable episodes. Typed successful API observations yield historical terrain facts;
+  at least two distinct successful API receipts yield an operation/argument-name
+  procedure labelled **interpretation**, not a universal rule. Coordinates/versions,
+  balances, permissions and prose claims are not promoted into timeless current state.
+  Terrain facts are spatially indexed near their observed region; duplicate fact sets
+  are merged. Unsupported old unstructured imports remain evidence, not fabricated facts.
+- Fresh nearby position remains top-level independently of compaction. The last
+  successfully accessed world is remembered rather than always observing `main`.
+  Observation failures leave current state unknown, never substituted with remembered
+  coordinates. Structured location receipts and recognizable coordinate narratives
+  are excluded from **automatic** recent/recall injection, but remain manually readable
+  and searchable as history. This conservative lexical filter is not a complete
+  natural-language fact checker. Action receipts explicitly mark their position stale.
+- A persistent window of **12** API mutation receipts. Three identical commands and
+  outcomes (ignoring versions), or three repetitions of a two/three-step position cycle,
+  emit **possible** no-progress/loop feedback. Distinct outcomes count as progress;
+  mixed work breaks a pure movement pattern. Signals are advisory: they do not infer
+  motives, alter goals, forbid movement, choose destinations or force escape. A deliberate
+  patrol may ignore them. Feedback clears as recent evidence changes; no full-history
+  scan or growing transcript is required.
+
+There is no new LLM call, inference provider, HTTP API, Core migration, SQLite schema
+version or memory category. The seven layers remain; episodic/semantic/procedural
+records already constitute durable long-term storage. Raw short-term counts include
+retained evidence: consolidation marks processed sources and adds knowledge, rather
+than destructively reassigning categories. Existing byte/output/cycle budgets and
+progressive tool loading still apply, including fail-closed handling of oversized
+essential plans. This adds bounded prompt/metadata bytes; it is not a zero-overhead
+or measured NVIDIA token-saving claim.
+
+This extends GCME only. **Genesis A–F, including every incomplete C/D/E/F requirement,
+remain intact; Civilization C remains next.** Broad reflection, retention, owner UI,
+provider calibration, security/load work and sustained live acceptance are pending.
+Synthetic tests verify data/context behavior, not a guarantee of live model behavior.
+
+Verification on 2026-12-12: **144 passed** in 190.83 seconds, including **17 new
+regression cases** (11 cognition/storage cases and six new actual-client cases across
+Tkach/Nova). All 18 current GCME client cases passed on real disposable PostgreSQL;
+no database test was skipped or replaced with SQLite. Ruff passed across the complete
+source/test/tool trees. Tests retained bounded request sizes and checked exact scripted
+model-call counts, restart continuity, current/unknown position handling and advisory
+loop behavior. The previous local test port was unavailable; a fresh loopback-only
+cluster was created for verification and stopped afterwards. No temporary HTTP server
+or real inference call was needed. Original specification SHA-256 remains unchanged.
 
 ## Dependencies and reuse
 

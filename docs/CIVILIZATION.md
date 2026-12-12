@@ -28,6 +28,12 @@ Executed results and reproduction commands: [verification report](CIVILIZATION_V
 
 ## GCME addition (2026-12-11)
 
+Focused correction (2026-12-12): autonomous continuity, explicit self-chosen plans,
+scheduled evidence-derived knowledge, current-position priority and advisory loop
+detection are tracked in [GCME delivery notes](GCME_IMPLEMENTATION.md). This does not
+replace, complete or remove C/D/E/F. No Raspberry Pi rollout or deployed-memory repair
+is performed by this source increment.
+
 GCME extends this roadmap; A–F and their requirements remain intact. C continues,
 with early memory/context work prioritized alongside it. The complete
 [GCME specification](COGNITIVE_MEMORY_ENGINE.md) is saved verbatim. The separate

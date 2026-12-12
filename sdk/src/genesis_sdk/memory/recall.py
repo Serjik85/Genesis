@@ -4,6 +4,7 @@ import math
 import random
 from dataclasses import dataclass
 
+from .cognition import derive_knowledge, positional_history
 from .model import encoded
 
 
@@ -63,8 +64,10 @@ class RecallEngine:
             )
         )
 
-    def _choose(self, memories, reason):
-        candidates = [m for m in memories if self._eligible(m)]
+    def _choose(self, memories, reason, exclude_positions=False):
+        candidates = [
+            m for m in memories if self._eligible(m) and not (exclude_positions and positional_history(m))
+        ]
         if not candidates:
             return None
         # Every eligible candidate has positive weight, even old or frequently recalled ones.
@@ -80,14 +83,26 @@ class RecallEngine:
         ]
         return recollection(self.random.choices(candidates, weights=weights, k=1)[0], reason)
 
-    def select(self, *, query="", world_id=None, x=None, y=None, related_agent=None, mark=False):
+    def select(
+        self,
+        *,
+        query="",
+        world_id=None,
+        x=None,
+        y=None,
+        related_agent=None,
+        mark=False,
+        exclude_positions=False,
+    ):
         if not self.policy.max_memories:
             return []
         selected = []
         # This branch is independent of similarity and can return unrelated old memories.
         if self.random.random() < self.policy.probability:
             value = self._choose(
-                self.store.candidates("random", pivot=self.random.randrange(2**63 - 1)), "spontaneous"
+                self.store.candidates("random", pivot=self.random.randrange(2**63 - 1)),
+                "spontaneous",
+                exclude_positions,
             )
             if value:
                 selected.append(value)
@@ -102,7 +117,9 @@ class RecallEngine:
             groups.append((self.store.candidates("unfinished"), "unfinished_intention"))
         for memories, reason in groups:
             value = self._choose(
-                [m for m in memories if m["id"] not in {v["memory_id"] for v in selected}], reason
+                [m for m in memories if m["id"] not in {v["memory_id"] for v in selected}],
+                reason,
+                exclude_positions,
             )
             if value:
                 selected.append(value)
@@ -126,7 +143,7 @@ class RecallEngine:
         with self.store.transaction() as conn:
             self.store._owner(conn)
             rows = conn.execute(
-                "SELECT * FROM memories WHERE kind='short_term' AND consolidation='raw' ORDER BY id LIMIT ?",
+                "SELECT * FROM memories WHERE kind='short_term' AND consolidation='raw' AND archived=0 ORDER BY id LIMIT ?",
                 (limit,),
             ).fetchall()
             result = []
@@ -150,12 +167,14 @@ class RecallEngine:
                     trusted=True,
                     intention=source["intention"],
                     details={
+                        **source["details"],
                         "consolidation": "structured_copy",
                         "source_occurrences": source["occurrence_count"],
                     },
                 )
                 conn.execute("UPDATE memories SET consolidation='consolidated' WHERE id=?", (source["id"],))
                 result.append(key)
+                derive_knowledge(self.store, conn, source)
             self.store._set_state(
                 conn,
                 "last_consolidation",

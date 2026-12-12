@@ -30,6 +30,16 @@ autonomous model reasoning.
 
 ## Optional Cognitive Memory Engine
 
+The overnight-test correction keeps an autonomous role contract on every request.
+Use `gcme_state_patch` for incremental self-chosen preferences/plans; explicit
+`gcme_memory_write` working/identity notes and intentions also persist into personal
+state. Free-form prose is history, not guessed into goals. Bounded consolidation runs
+at cycle start without extra inference. Typed API evidence produces terrain facts and
+optional operation procedures; old coordinates are not automatically recalled as current
+position. Possible-loop feedback is advisory and does not prevent deliberate repeated
+actions. The change is source-only; it does not open or rewrite live clients' memory.
+See [correction details](../docs/GCME_IMPLEMENTATION.md).
+
 `GENESIS_MEMORY_ENGINE=legacy` is the default. The opt-in `gcme` mode uses the local
 Genesis SDK (`uv pip install ./sdk` from the repository root in the client's own
 environment). It imports backed-up legacy memories into private `memory.sqlite3`,

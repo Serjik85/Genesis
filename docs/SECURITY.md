@@ -2,6 +2,12 @@
 
 ## Private cognitive memory (2026-12-11)
 
+The 2026-12-12 correction accepts active plan changes only from current explicit model
+tools, not imported history or incoming messages. Structured knowledge uses linked API
+evidence; inferred procedures remain interpretations. Possible-loop feedback neither
+changes permissions nor prohibits chosen actions. Source records are retained; no
+deployed memory was accessed. See [GCME correction](GCME_IMPLEMENTATION.md).
+
 The optional GCME client stores one identity's private memory outside Core in local
 SQLite. It rejects foreign identity stores/imports, preserves revision evidence,
 checks model-write schemas and cannot grant Core capabilities. Recollections remain

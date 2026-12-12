@@ -2,6 +2,12 @@
 
 ## GCME foundations delivered in source (2026-12-11)
 
+The 2026-12-12 correction adds durable autonomous scaffolding and explicit intentions,
+scheduled structured consolidation, fresh-position priority and advisory repetition
+detection without additional LLM inference calls. It is a targeted GCME increment,
+not completion of the engine or a replacement for Civilization C/D/E/F; no live memory
+or Raspberry Pi rollout was performed.
+
 The [complete memory specification](COGNITIVE_MEMORY_ENGINE.md) extends the roadmap.
 Optional SDK/private storage, bounded context, progressive tools and opt-in
 Tkach/Nova integration are implemented and tested in isolation. Advanced consolidation
