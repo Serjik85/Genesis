@@ -239,6 +239,19 @@ def test_malformed_provider_envelope_defers_without_dispatch(value):
         completion(value)
 
 
+def test_structured_provider_content_preserves_tool_ids_and_ignores_reasoning():
+    message = completion({"choices": [{"message": {
+        "content": [{"type": "text", "text": "First "}, {"type": "text", "text": "second"}],
+        "reasoning_content": "private provider reasoning",
+        "tool_calls": [
+            {"id": "call-a", "type": "function", "function": {"name": "one", "arguments": "{}"}},
+            {"id": "call-b", "type": "function", "function": {"name": "two", "arguments": "{}"}},
+        ],
+    }}]})
+    assert message["content"] == "First second"
+    assert [call["id"] for call in message["tool_calls"]] == ["call-a", "call-b"]
+
+
 def test_identity_verification_is_required_before_any_model_attempt(tmp_path):
     agent = SimpleNamespace(llm=object())
     with pytest.raises(CycleDeferred):

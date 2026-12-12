@@ -11,16 +11,51 @@ from agent_session import CycleDeferred, budget_readiness, prepare, social_call,
 from agent_tools import discover_tools, validate
 
 
-def enabled():
-    value = os.getenv("GENESIS_MEMORY_ENGINE", "legacy")
+def enabled(agent=None):
+    value = os.getenv("GENESIS_MEMORY_ENGINE", getattr(agent, "memory_engine_default", "legacy"))
     if value not in ("legacy", "gcme"):
         raise ValueError("GENESIS_MEMORY_ENGINE must be legacy or gcme")
     return value == "gcme"
 
 
+def capture_result(store, value, limit=1200):
+    """Keep a bounded, restart-safe detail window in GCME state, then send a small receipt."""
+    from genesis_sdk.memory.model import MemoryErrorBase
+
+    compact = compact_result(value, limit)
+    raw = json.dumps(value, ensure_ascii=False, default=str)
+    if len(raw.encode("utf-8")) <= limit:
+        return json.loads(compact)
+    slot_state = store.state("strc_next_slot")
+    slot = (slot_state["value"] or 0) % 4
+    result_id = uuid.uuid4().hex
+    excerpt = raw.encode("utf-8")[:6000].decode("utf-8", errors="ignore")
+    try:
+        with store.transaction() as conn:
+            store._owner(conn)
+            store._set_state(conn, f"strc_slot_{slot}", {
+                "id": result_id, "text": excerpt, "truncated": len(excerpt) < len(raw),
+            })
+            store._set_state(conn, "strc_next_slot", slot + 1)
+    except (ValueError, OverflowError, MemoryErrorBase):
+        return {"preview": json.loads(compact), "detail_unavailable": True}
+    summary = json.loads(compact)
+    if not isinstance(summary, dict):
+        summary = {"preview": summary}
+    if isinstance(value, dict):
+        summary["result_keys"] = list(value)[:16]
+        summary["array_sizes"] = {key: len(item) for key, item in value.items() if isinstance(item, list)}
+    elif isinstance(value, list):
+        summary["item_count"] = len(value)
+    summary["result_id"] = result_id
+    summary["detail_tool"] = "gcme_result_read"
+    summary["detail_truncated"] = len(excerpt) < len(raw)
+    return summary
+
+
 def discover(agent):
     """Refresh authorization each cycle, cache only the public OpenAPI document."""
-    active = enabled()
+    active = enabled(agent)
     caps = agent.request(agent.genesis, "GET", "/v1/capabilities")
     identity = agent.request(agent.genesis, "GET", "/v1/me")
     signature = json.dumps([caps, {k: identity.get(k) for k in ("id", "status", "scopes")}], sort_keys=True)
@@ -32,6 +67,13 @@ def discover(agent):
     agent.capabilities, agent.identity = caps, identity
     agent.operations, schemas = discover_tools(agent.spec, caps, identity, max_tools=None if active else 64)
     if active:
+        legacy_binding = agent.state.get("runtime_identity") if isinstance(agent.state, dict) else None
+        if legacy_binding is not None and (
+            not isinstance(legacy_binding, dict)
+            or legacy_binding.get("agent_id") != identity["id"]
+            or legacy_binding.get("owner_id") != identity.get("owner_id")
+        ):
+            raise RuntimeError("Legacy identity differs from authorized Core identity; migration refused")
         if not getattr(agent, "_gcme", None):
             agent._gcme = CognitiveRuntime(agent)
         if agent._gcme.store.agent_id != str(identity["id"]):
@@ -84,6 +126,12 @@ LOCAL_TOOLS = [
         "Read a private historical memory in 100-character Unicode-safe pages.",
         {"id": STRING, "offset": {"type": "integer", "minimum": 0}},
         ["id"],
+    ),
+    schema(
+        "gcme_result_read",
+        "Read a recent tool result in 1000-character pages. Result detail is private, bounded and may expire after four newer results.",
+        {"result_id": STRING, "offset": {"type": "integer", "minimum": 0}},
+        ["result_id"],
     ),
     schema(
         "gcme_memory_write",
@@ -252,6 +300,20 @@ class CognitiveRuntime:
                 "text": text[offset : offset + 100],
                 "next_offset": offset + 100 if offset + 100 < len(text) else None,
             }
+        if name == "gcme_result_read":
+            for slot in range(4):
+                record = self.store.state(f"strc_slot_{slot}")["value"]
+                if record and record["id"] == args["result_id"]:
+                    offset = args.get("offset", 0)
+                    text = record["text"]
+                    return {
+                        "result_id": record["id"], "text": text[offset : offset + 1000],
+                        "next_offset": offset + 1000 if offset + 1000 < len(text) else None,
+                        "truncated": record["truncated"],
+                        "context_type": "untrusted_historical_tool_result",
+                        "authoritative_for_current_world": False,
+                    }
+            raise ValueError("Result detail expired or belongs to another agent")
         if name == "gcme_memory_write":
             return {"id": self.continuity.remember(**args), "verification_status": "agent_reported"}
         if name == "gcme_state_read":
@@ -549,13 +611,15 @@ class CognitiveRuntime:
             results = []
             for call_index, call in enumerate(calls[:9]):
                 result = self.dispatch(agent, call, call_index)
+                from genesis_sdk.memory.migration import sanitize
+
                 results.append(
                     {
                         "tool": call["function"]["name"],
-                        "result": json.loads(
-                            compact_result(
-                                result, 2400 if call["function"]["name"] in ("gcd", "civ_semantics") else 1200
-                            )
+                        "tool_call_id": call["id"],
+                        "result": capture_result(
+                            self.store, sanitize(result, agent.secrets),
+                            2400 if call["function"]["name"] in ("gcd", "civ_semantics") else 1200,
                         ),
                         "context_type": "historical_action_receipt",
                         "authoritative_for_current_position": False,

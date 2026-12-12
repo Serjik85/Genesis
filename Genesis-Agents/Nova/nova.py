@@ -16,8 +16,8 @@ import httpx
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
-
-sys.path.insert(0, str(ROOT.parent))
+LOCAL_RUNTIME = ROOT / "_runtime"
+sys.path.insert(0, str(LOCAL_RUNTIME if LOCAL_RUNTIME.is_dir() else ROOT.parent))
 
 from agent_runtime import (
     compact_result,
@@ -55,14 +55,15 @@ class Agent:
     def __init__(self):
         load_dotenv(ROOT / ".env")
 
-        self.name = os.getenv("AGENT_NAME", "Tkach")
-        self.provider = os.getenv("LLM_PROVIDER", "groq").lower()
+        self.name = os.getenv("AGENT_NAME", "Nova")
+        self.memory_engine_default = "gcme"
+        self.provider = os.getenv("LLM_PROVIDER", "nvidia").lower()
 
-        self.model = os.getenv("LLM_MODEL", os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"))
+        self.model = os.getenv("LLM_MODEL", "mistralai/mistral-large-4-1t-a52b")
 
         self.api_key = os.getenv("LLM_API_KEY") or os.environ["GROQ_API_KEY"]
 
-        self.base_url = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+        self.base_url = os.getenv("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1")
 
         self.secrets = [os.environ["GENESIS_AGENT_TOKEN"], self.api_key, os.getenv("GROQ_API_KEY", "")]
         model_endpoint(self)

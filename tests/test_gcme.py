@@ -207,6 +207,41 @@ def test_foreign_migration_and_json_import_are_denied(tmp_path, store):
     assert store.diagnostics()["records"] == 0
 
 
+def test_nova_legacy_continuity_preserves_independent_state_and_pending(tmp_path, store):
+    source = tmp_path / "state.json"
+    old = {
+        "agent_id": "agent-a", "runtime_identity": {"agent_id": "agent-a", "owner_id": "nova-owner"},
+        "cursor": 293, "identity": {"name": "Nova"}, "intentions": [{"title": "Own research"}],
+        "plans": ["Examine ore"], "questions": ["Can ore be refined?"],
+        "pending_commands": {"legacy-key": {"tool": "gather", "outcome": "unknown"}},
+        "social_links": ["external-peer"], "object_links": ["world-object"],
+        "memory": [{"content": "Nova's own prior experience"}],
+    }
+    source.write_text(json.dumps(old), encoding="utf-8")
+    before = source.read_bytes()
+    migrate_legacy(store, source)
+    assert source.read_bytes() == before
+    assert store.state("working")["value"]["intentions"]["legacy_0"]["summary"] == "Own research"
+    assert store.state("legacy_intentions")["value"] == old["intentions"]
+    assert store.state("working")["value"]["questions"] == old["questions"]
+    assert store.state("identity")["value"]["name"] == "Nova"
+    assert store.state("pending_commands")["value"] == old["pending_commands"]
+    assert store.state("event_cursor")["value"] == 293
+    assert store.state("legacy_social_links")["value"] == old["social_links"]
+    assert store.state("legacy_object_links")["value"] == old["object_links"]
+    assert store.search("Nova's own")["items"]
+    assert migrate_legacy(store, source)["status"] == "already_imported"
+
+
+def test_foreign_runtime_binding_refuses_import_before_any_memory_write(tmp_path, store):
+    source = tmp_path / "state.json"
+    source.write_text(json.dumps({"runtime_identity": {"agent_id": "tkach-id"},
+                                  "memory": [{"content": "foreign secret"}]}))
+    with pytest.raises(OwnershipError):
+        migrate_legacy(store, source)
+    assert store.diagnostics()["records"] == 0
+
+
 def test_native_backup_and_snapshot_import_preserve_identity_and_data(tmp_path, store):
     key = store.put("social", "Private shared experience", related_agents=["agent-b"])
     store.set_state("working", {"pending_actions": ["An unfinished self-selected action"]})

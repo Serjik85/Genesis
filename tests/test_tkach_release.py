@@ -1,6 +1,7 @@
 """Release packing and stopped-agent backup on synthetic paths only."""
 
 import ast
+import hashlib
 import json
 from contextlib import closing
 from pathlib import Path
@@ -111,3 +112,26 @@ def test_new_journal_after_checkpoint_and_legacy_evidence_are_not_silently_accep
         verify_journal(app, saved)
     with pytest.raises(ValueError, match="Legacy baseline"):
         verify_journal(app, {"old_runtime": None})
+
+
+def test_independent_nova_legacy_release_shares_exact_sdk_and_preserves_source(tmp_path):
+    tkach = tmp_path / "tkach-release"
+    nova = tmp_path / "nova-release"
+    build(REPO, tkach, "Tkach")
+    build(REPO, nova, "Nova")
+    tm = json.loads((tkach / "manifest.json").read_text())
+    nm = json.loads((nova / "manifest.json").read_text())
+    assert tm["sdk_sha256"] == nm["sdk_sha256"]
+    assert (nova / "nova.py").is_file() and not (nova / "tkach.py").exists()
+    app = tmp_path / "legacy-nova"
+    app.mkdir()
+    (app / "state.json").write_text('{"agent_id":"nova-id","cursor":42,"plans":["my plan"]}')
+    (app / ".env").write_text("FIXTURE_ONLY=private-local-config\n")
+    baseline = tmp_path / "nova-backup"
+    backup(app, baseline, agent="Nova")
+    assert json.loads((baseline / "backup.json").read_text())["memory"] is None
+    assert (baseline / "state.json").read_bytes() == (app / "state.json").read_bytes()
+    assert json.loads((baseline / "backup.json").read_text())["private_files"]["state.json"] == (
+        hashlib.sha256((app / "state.json").read_bytes()).hexdigest()
+    )
+    assert not (app / "memory.sqlite3").exists()

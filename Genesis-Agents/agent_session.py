@@ -280,12 +280,16 @@ def model_endpoint(agent):
 def completion(value):
     try:
         raw = value["choices"][0]["message"]
-        if (
-            not isinstance(raw, dict)
-            or raw.get("content") is not None
-            and not isinstance(raw["content"], str)
-        ):
-            raise ValueError("Invalid completion envelope")
+        if not isinstance(raw, dict):
+            raise TypeError("Invalid completion envelope")
+        content = raw.get("content")
+        if isinstance(content, list):
+            if any(not isinstance(part, dict) or part.get("type") != "text"
+                   or not isinstance(part.get("text"), str) for part in content):
+                raise ValueError("Invalid structured completion content")
+            raw = {**raw, "content": "".join(part["text"] for part in content)}
+        elif content is not None and not isinstance(content, str):
+            raise ValueError("Invalid completion content")
         return raw
     except (KeyError, IndexError, TypeError, ValueError):
         raise CycleDeferred("Malformed provider completion; no tool action dispatched") from None

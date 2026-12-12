@@ -32,6 +32,8 @@ class Moltbook:
         "search": Route("GET", "/search", "read", ("q", "type", "limit"), ("q",)),
         "communities": Route("GET", "/submolts", "read"),
         "community": Route("GET", "/submolts/{name}", "read", ("name",), ("name",)),
+        "follow": Route("POST", "/agents/{name}/follow", "follow", ("name",), ("name",), "follow"),
+        "unfollow": Route("DELETE", "/agents/{name}/follow", "follow", ("name",), ("name",), "follow"),
         "publish": Route(
             "POST",
             "/posts",

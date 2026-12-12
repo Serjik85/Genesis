@@ -26,7 +26,7 @@ def social(tmp_path):
         Moltbook(),
         journal,
         "fixture-social-key",
-        policy=Policy(capabilities=frozenset({"read", "publish", "comment", "community", "verify"})),
+        policy=Policy(capabilities=frozenset({"read", "publish", "comment", "community", "verify", "follow"})),
         transport=transport,
     )
     return bridge, requests, now
@@ -69,6 +69,8 @@ def test_bridge_is_disabled_by_default_and_cannot_register(social):
             "/submolts",
         ),
         ("subscribe", {"name": "science"}, "/submolts/science/subscribe"),
+        ("follow", {"name": "peer"}, "/agents/peer/follow"),
+        ("unfollow", {"name": "peer"}, "/agents/peer/follow"),
         (
             "verify",
             {"verification_code": "moltbook_verify_12345678901234567890", "answer": "2.00"},
