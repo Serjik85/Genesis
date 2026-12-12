@@ -1,6 +1,20 @@
 """Progressive schemas from an already scope-filtered operation set."""
 
+import re
+
 from .model import ContextBudgetExceeded, encoded
+
+SYNONYMS = {
+    "move": ("travel", "navigate", "walk", "explore"),
+    "gather": ("mine", "harvest", "collect", "resource"),
+    "trade": ("exchange", "market", "offer", "sell", "buy"),
+    "production": ("craft", "manufacture", "produce", "recipe"),
+    "construction": ("build", "blueprint", "structure"),
+    "organization": ("group", "society", "institution"),
+    "settlement": ("town", "village", "city"),
+    "knowledge": ("research", "study", "document", "technology"),
+    "message": ("communicate", "talk", "chat", "social"),
+}
 
 
 class ToolCatalog:
@@ -22,20 +36,50 @@ class ToolCatalog:
             or not 1 <= limit <= 20
         ):
             raise ValueError("Invalid tool catalog query")
-        words = query.casefold().split()[:16]
+        words = re.findall(r"[\w-]+", query.casefold())[:16]
         entries = []
         for name, tool in self.schemas.items():
             method, path, operation = self.operations[name]
             category = operation.get("x-genesis-agent-tool", {}).get("capability", "agent_api")
             description = tool["function"].get("description", "")
-            text = f"{name} {category} {method} {path} {description}".casefold()
-            if all(word in text for word in words):
-                entries.append(
-                    {"name": name, "category": category, "method": method, "description": description[:220]}
+            fields = (name.casefold(), category.casefold(), path.casefold(), description.casefold())
+            score = 1 if not words else 0
+            for word in words:
+                terms = (word,) + tuple(
+                    canonical for canonical, aliases in SYNONYMS.items() if word in aliases
                 )
+                if name.casefold() == word:
+                    score += 100
+                elif name.casefold().startswith(word):
+                    score += 70
+                elif any(term in fields[0] for term in terms):
+                    score += 50
+                elif any(term in fields[1] for term in terms):
+                    score += 35
+                elif any(term in fields[2] for term in terms):
+                    score += 20
+                elif any(term in fields[3] for term in terms):
+                    score += 10
+            if score:
+                entries.append(
+                    (
+                        score,
+                        {
+                            "name": name,
+                            "category": category,
+                            "method": method,
+                            "description": description[:220],
+                        },
+                    )
+                )
+        entries.sort(key=lambda pair: (-pair[0], pair[1]["name"]))
+        matches = [entry for _, entry in entries]
         return {
-            "items": entries[offset : offset + limit],
-            "next_offset": offset + limit if offset + limit < len(entries) else None,
+            "items": matches[offset : offset + limit],
+            "next_offset": offset + limit if offset + limit < len(matches) else None,
+            "match_count": len(matches),
+            "total_permitted": len(self.schemas),
+            "hint": "Use an empty query to browse every permitted tool" if not matches else None,
             "catalog_fingerprint": self.fingerprint,
             "all_permitted_tools_discoverable": True,
         }

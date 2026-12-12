@@ -140,8 +140,9 @@ def migrate_legacy(store, state_file, journal_file=None, *, backup_dir=None):
             if legacy_state.get("agent_id", store.agent_id) != store.agent_id:
                 raise OwnershipError("Legacy state identifies another agent")
             binding = legacy_state.get("runtime_identity")
-            if binding is not None and (not isinstance(binding, dict) or
-                                        binding.get("agent_id") != store.agent_id):
+            if binding is not None and (
+                not isinstance(binding, dict) or binding.get("agent_id") != store.agent_id
+            ):
                 raise OwnershipError("Legacy runtime identity differs from the selected Core agent")
             if legacy_state.get("pending_commands") is not None and not isinstance(
                 legacy_state["pending_commands"], dict
@@ -150,7 +151,9 @@ def migrate_legacy(store, state_file, journal_file=None, *, backup_dir=None):
             for key in ("identity", "working"):
                 if key in legacy_state and not isinstance(legacy_state[key], dict):
                     raise ValueError(f"Legacy {key} must be an object; source preserved")
-            legacy_intentions = legacy_state.get("intentions", legacy_state.get("working", {}).get("intentions"))
+            legacy_intentions = legacy_state.get(
+                "intentions", legacy_state.get("working", {}).get("intentions")
+            )
             if legacy_intentions is not None:
                 _intentions(legacy_intentions)  # Reject incompatible shapes before ingesting any record.
         with store._connection() as conn:
@@ -198,28 +201,43 @@ def migrate_legacy(store, state_file, journal_file=None, *, backup_dir=None):
         imported += count
     clean = sanitize(legacy_state, store.secrets)
     binding = clean.get("runtime_identity")
-    if binding is not None and (not isinstance(binding, dict) or
-                                binding.get("agent_id") != store.agent_id):
+    if binding is not None and (not isinstance(binding, dict) or binding.get("agent_id") != store.agent_id):
         raise OwnershipError("Legacy runtime identity differs from the selected Core agent")
-    working = {**clean.get("working", {}), **{
-        key: clean[key]
-        for key in (
-            "goals", "plans", "intentions", "pending_actions", "questions", "hypotheses",
-            "experiments", "unresolved", "contradictions", "reflections",
-        )
-        if key in clean
-    }}
+    working = {
+        **clean.get("working", {}),
+        **{
+            key: clean[key]
+            for key in (
+                "goals",
+                "plans",
+                "intentions",
+                "pending_actions",
+                "questions",
+                "hypotheses",
+                "experiments",
+                "unresolved",
+                "contradictions",
+                "reflections",
+            )
+            if key in clean
+        },
+    }
     original_intentions = working.get("intentions")
     if original_intentions is not None:
         working["intentions"] = _intentions(original_intentions)
-    identity = {**{
-        key: value for key, value in clean.get("identity", {}).items() if key != "runtime_identity"
-    }, **{
-        key: clean[key] for key in ("interests", "principles", "aspirations", "preferences") if key in clean
-    }}
+    identity = {
+        **{key: value for key, value in clean.get("identity", {}).items() if key != "runtime_identity"},
+        **{
+            key: clean[key]
+            for key in ("interests", "principles", "aspirations", "preferences")
+            if key in clean
+        },
+    }
     pending = clean.get("pending_commands")
     if pending is not None and not isinstance(pending, dict):
-        raise ValueError("Legacy pending commands require a keyed object; source preserved for reconciliation")
+        raise ValueError(
+            "Legacy pending commands require a keyed object; source preserved for reconciliation"
+        )
     with store.transaction() as conn:
         store._owner(conn)
         if not store.state("working")["value"]:

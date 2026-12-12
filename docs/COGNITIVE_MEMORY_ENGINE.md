@@ -2,6 +2,8 @@
 
 > Implementation note (2026-12-12): shared Tkach/Nova runtime now includes bounded Semantic Tool Result Compression. Receipts show a compact preview, result keys/list sizes and a private result ID; `gcme_result_read` pages through a recent detail window kept in GCME SQLite state. Four windows rotate and large details may truncate after 6000 UTF-8 bytes. The original memory specification below remains the long-term contract; see [NOVA_FULL_EVOLUTION_RELEASE.md](NOVA_FULL_EVOLUTION_RELEASE.md) for release and migration gates.
 
+> GACS extension (2026-12-12): the shared runtime now retains bounded, provider-compatible assistant/tool groups in the same GCME store and prioritizes them ahead of optional recollections. See [ACTIVE_COGNITIVE_SESSION.md](ACTIVE_COGNITIVE_SESSION.md). This does not change the original long-term memory requirements.
+
 ## 1. Mission
 
 Design and implement a production-quality cognitive memory and context management engine for autonomous Genesis agents.

@@ -31,6 +31,24 @@ jobs:
       - run: uv run ruff check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run ruff format --check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run pytest -q
+      - name: Preflight both agent releases on native runner
+        run: |
+          release_root="$(mktemp -d)"
+          trap 'rm -rf "$release_root"' EXIT
+          uv run --frozen python tools/tkach_gcme_release.py build --agent Tkach --output "$release_root/tkach"
+          uv run --frozen python tools/tkach_gcme_release.py build --agent Nova --output "$release_root/nova"
+          uv sync --project Genesis-Agents/Tkach --frozen
+          uv sync --project Genesis-Agents/Nova --frozen
+          uv run --project Genesis-Agents/Tkach --frozen python tools/tkach_gcme_release.py check --release "$release_root/tkach"
+          uv run --project Genesis-Agents/Nova --frozen python tools/tkach_gcme_release.py check --release "$release_root/nova"
+          python - "$release_root" <<'PY'
+          import json
+          import pathlib
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          hashes = [json.loads((root / agent / "manifest.json").read_text())["sdk_sha256"] for agent in ("tkach", "nova")]
+          assert hashes[0] == hashes[1]
+          PY
       - run: node --test tests/ui/admin.test.cjs
       - run: uv run python -m tools.restore_smoke --pg-bin /usr/bin
       - name: Validate container recipe and native architecture

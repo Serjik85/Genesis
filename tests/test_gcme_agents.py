@@ -94,7 +94,11 @@ def test_actual_agents_gcme_context_tools_usage_current_state_and_preservation(g
     agent.cycle()
     assert len(inferences) == 4
     assert all(len(json.dumps(p, ensure_ascii=False).encode()) < 32768 for p in inferences)
-    assert all(len(p["messages"]) == 2 for p in inferences)
+    assert len(inferences[0]["messages"]) == 2
+    assert [m["role"] for m in inferences[1]["messages"][-2:]] == ["assistant", "tool"]
+    assert (
+        inferences[1]["messages"][-2]["tool_calls"][0]["id"] == inferences[1]["messages"][-1]["tool_call_id"]
+    )
     assert enter not in [t["function"]["name"] for t in inferences[0]["tools"]]
     assert enter in [t["function"]["name"] for t in inferences[2]["tools"]]
     context = json.loads(inferences[-1]["messages"][1]["content"])
@@ -111,6 +115,73 @@ def test_actual_agents_gcme_context_tools_usage_current_state_and_preservation(g
     usage = [r["provider"] for r in store.diagnostics()["recent_token_usage"] if "provider" in r]
     assert len(usage) == 4 and all(r["total_tokens"] == 420 for r in usage)
     assert all(r["reasoning_tokens"] == 3 and r["cached_tokens"] == 100 for r in usage)
+
+
+def test_active_session_discovers_executes_and_continues_without_reorientation(gcme_agent):
+    agent, requests, inferences, replies, _ = gcme_agent
+    agent.discover()
+    enter = next(name for name, (_, path, _) in agent.operations.items() if path.endswith("/enter"))
+    version = agent._gcme.store.state("working")["version"]
+    replies.extend(
+        [
+            {
+                "content": "I will examine this world myself.",
+                "tool_calls": [call("gcme_tools_search", {"query": "enter world"}, "search")],
+            },
+            {"tool_calls": [call("gcme_tools_load", {"names": [enter]}, "load")]},
+            {"tool_calls": [call(enter, {"world_id": "main", "body": {}}, "enter")]},
+            {
+                "tool_calls": [
+                    call(
+                        "gcme_state_patch",
+                        {
+                            "key": "working",
+                            "value": {"plans": ["Investigate my chosen question"]},
+                            "expected_version": version,
+                        },
+                        "plan",
+                    )
+                ]
+            },
+            {"content": "I can continue or pause this plan."},
+        ]
+    )
+    agent.cycle()
+    agent.cycle()
+    assert len(inferences) == 5
+    assert len([path for method, path, _ in requests if method == "POST" and path.endswith("/enter")]) == 1
+    last = inferences[-1]["messages"]
+    assert [message["role"] for message in last[-2:]] == ["assistant", "tool"]
+    assert last[-2]["tool_calls"][0]["id"] == "plan"
+    assert last[-1]["tool_call_id"] == "plan"
+    payload = json.loads(last[1]["content"])
+    assert payload["working_memory"]["personal"]["value"]["plans"] == ["Investigate my chosen question"]
+    assert payload["human_request"] is False
+
+
+def test_parallel_calls_return_matching_feedback_even_above_execution_limit(gcme_agent):
+    agent, _, inferences, replies, _ = gcme_agent
+    replies.extend(
+        [
+            {
+                "tool_calls": [
+                    call("gcme_tools_search", {"query": "enter"}, f"parallel-{index}") for index in range(10)
+                ]
+            },
+            {"content": "I can review the results and decide again."},
+        ]
+    )
+    agent.cycle()
+    assert len(inferences) == 2
+    messages = inferences[1]["messages"]
+    assistant = next(message for message in messages if message["role"] == "assistant")
+    tool_messages = [message for message in messages if message["role"] == "tool"]
+    assert [item["id"] for item in assistant["tool_calls"]] == [f"parallel-{i}" for i in range(10)]
+    assert [item["tool_call_id"] for item in tool_messages] == [f"parallel-{i}" for i in range(10)]
+    assert all(
+        json.loads(item["content"])["result"]["error"]["code"] == "tool_call_limit"
+        for item in tool_messages[-2:]
+    )
 
 
 def test_agent_retains_explicit_identity_intentions_and_plans_across_cycles_without_extra_inference(
@@ -288,6 +359,9 @@ def test_optional_bridge_results_keep_untrusted_provenance_and_do_not_create_mod
     monkeypatch.setenv("GSB_CAPABILITIES", "read")
     monkeypatch.setenv("MOLTBOOK_API_KEY", "synthetic-social-secret")
     agent.discover()
+    social_catalog = agent._gcme.local("gcme_tools_search", {"query": "moltbook"})["social"]
+    assert social_catalog["already_advertised"] and social_catalog["catalog_tool"] == "gsb_catalog"
+    assert any(item["operation"] == "post" for item in social_catalog["operations"])
     sent = []
 
     def transport(*args):

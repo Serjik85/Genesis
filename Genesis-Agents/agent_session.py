@@ -279,17 +279,31 @@ def model_endpoint(agent):
 
 def completion(value):
     try:
-        raw = value["choices"][0]["message"]
+        choice = value["choices"][0]
+        raw = choice["message"]
         if not isinstance(raw, dict):
             raise TypeError("Invalid completion envelope")
+        finish = choice.get("finish_reason")
+        if finish in ("length", "model_length", "error"):
+            raise ValueError("Incomplete provider completion")
+        calls = raw.get("tool_calls")
+        if calls is not None and not isinstance(calls, list):
+            raise TypeError("Malformed provider tool calls")
+        if finish == "tool_calls" and not calls:
+            raise ValueError("Provider signalled tool calls without a call list")
         content = raw.get("content")
         if isinstance(content, list):
-            if any(not isinstance(part, dict) or part.get("type") != "text"
-                   or not isinstance(part.get("text"), str) for part in content):
-                raise ValueError("Invalid structured completion content")
-            raw = {**raw, "content": "".join(part["text"] for part in content)}
+            if any(not isinstance(part, dict) or not isinstance(part.get("type"), str) for part in content):
+                raise TypeError("Invalid structured completion content")
+            if any(part.get("type") == "text" and not isinstance(part.get("text"), str) for part in content):
+                raise TypeError("Invalid text chunk")
+            text = "".join(part["text"] for part in content if part["type"] == "text")
+            omitted = sorted({part["type"] for part in content if part["type"] != "text"})
+            if not text and omitted and not calls:
+                raise ValueError("Non-text response without tool calls cannot drive a text agent")
+            raw = {**raw, "content": text, "_content_omitted_types": omitted}
         elif content is not None and not isinstance(content, str):
-            raise ValueError("Invalid completion content")
-        return raw
+            raise TypeError("Invalid completion content")
+        return {**raw, "_finish_reason": finish}
     except (KeyError, IndexError, TypeError, ValueError):
         raise CycleDeferred("Malformed provider completion; no tool action dispatched") from None

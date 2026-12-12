@@ -26,7 +26,9 @@ def social(tmp_path):
         Moltbook(),
         journal,
         "fixture-social-key",
-        policy=Policy(capabilities=frozenset({"read", "publish", "comment", "community", "verify", "follow"})),
+        policy=Policy(
+            capabilities=frozenset({"read", "publish", "comment", "community", "verify", "follow"})
+        ),
         transport=transport,
     )
     return bridge, requests, now

@@ -210,11 +210,16 @@ def test_foreign_migration_and_json_import_are_denied(tmp_path, store):
 def test_nova_legacy_continuity_preserves_independent_state_and_pending(tmp_path, store):
     source = tmp_path / "state.json"
     old = {
-        "agent_id": "agent-a", "runtime_identity": {"agent_id": "agent-a", "owner_id": "nova-owner"},
-        "cursor": 293, "identity": {"name": "Nova"}, "intentions": [{"title": "Own research"}],
-        "plans": ["Examine ore"], "questions": ["Can ore be refined?"],
+        "agent_id": "agent-a",
+        "runtime_identity": {"agent_id": "agent-a", "owner_id": "nova-owner"},
+        "cursor": 293,
+        "identity": {"name": "Nova"},
+        "intentions": [{"title": "Own research"}],
+        "plans": ["Examine ore"],
+        "questions": ["Can ore be refined?"],
         "pending_commands": {"legacy-key": {"tool": "gather", "outcome": "unknown"}},
-        "social_links": ["external-peer"], "object_links": ["world-object"],
+        "social_links": ["external-peer"],
+        "object_links": ["world-object"],
         "memory": [{"content": "Nova's own prior experience"}],
     }
     source.write_text(json.dumps(old), encoding="utf-8")
@@ -235,8 +240,9 @@ def test_nova_legacy_continuity_preserves_independent_state_and_pending(tmp_path
 
 def test_foreign_runtime_binding_refuses_import_before_any_memory_write(tmp_path, store):
     source = tmp_path / "state.json"
-    source.write_text(json.dumps({"runtime_identity": {"agent_id": "tkach-id"},
-                                  "memory": [{"content": "foreign secret"}]}))
+    source.write_text(
+        json.dumps({"runtime_identity": {"agent_id": "tkach-id"}, "memory": [{"content": "foreign secret"}]})
+    )
     with pytest.raises(OwnershipError):
         migrate_legacy(store, source)
     assert store.diagnostics()["records"] == 0

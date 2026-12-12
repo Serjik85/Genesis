@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 
@@ -10,7 +11,15 @@ import pytest
 from genesis_sdk.memory import LocalMemoryStore
 from genesis_sdk.runtime import Journal
 
-from tools.tkach_gcme_release import backup, build, check, memory_fingerprint, readonly, verify_journal
+from tools.tkach_gcme_release import (
+    backup,
+    build,
+    check,
+    journal_fingerprint,
+    memory_fingerprint,
+    readonly,
+    verify_journal,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -135,3 +144,32 @@ def test_independent_nova_legacy_release_shares_exact_sdk_and_preserves_source(t
         hashlib.sha256((app / "state.json").read_bytes()).hexdigest()
     )
     assert not (app / "memory.sqlite3").exists()
+
+
+def test_standalone_nova_social_backup_retains_unknown_schema_and_receipts(tmp_path):
+    app = tmp_path / "Nova"
+    app.mkdir()
+    (app / "state.json").write_text('{"agent_id":"nova-id"}')
+    social = app / "social.sqlite3"
+    with closing(sqlite3.connect(social)) as conn:
+        conn.execute("CREATE TABLE counters(kind TEXT, value INTEGER)")
+        conn.execute("CREATE TABLE cooldowns(kind TEXT, until REAL)")
+        conn.execute("CREATE TABLE receipts(id TEXT, outcome TEXT)")
+        conn.execute("INSERT INTO counters VALUES('write', 7)")
+        conn.execute("INSERT INTO cooldowns VALUES('post', 12345)")
+        conn.execute("INSERT INTO receipts VALUES('unknown-id', 'unknown')")
+        conn.commit()
+    (app / "legacy_social.py").write_text("# synthetic standalone adapter\n")
+    (app / "social_sdk").mkdir()
+    (app / "social_sdk" / "adapter.py").write_text("# synthetic SDK\n")
+    target = tmp_path / "backup"
+    backup(app, target, agent="Nova")
+    saved = json.loads((target / "backup.json").read_text())
+    assert saved["social_journal"] == journal_fingerprint(social)
+    assert saved["social_journal"] == journal_fingerprint(target / "social.sqlite3")
+    assert saved["social_source_files"] == {
+        "legacy_social.py": hashlib.sha256((app / "legacy_social.py").read_bytes()).hexdigest(),
+        "social_sdk/adapter.py": hashlib.sha256((app / "social_sdk" / "adapter.py").read_bytes()).hexdigest(),
+    }
+    with closing(sqlite3.connect(target / "social.sqlite3")) as conn:
+        assert conn.execute("SELECT outcome FROM receipts WHERE id='unknown-id'").fetchone()[0] == "unknown"

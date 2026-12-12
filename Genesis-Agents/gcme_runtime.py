@@ -18,6 +18,12 @@ def enabled(agent=None):
     return value == "gcme"
 
 
+def activity(agent, event, **fields):
+    """Only bounded structural metadata reaches host logs."""
+    safe = {"event": event, **fields}
+    agent.log("GCME_ACTIVITY " + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
+
+
 def capture_result(store, value, limit=1200):
     """Keep a bounded, restart-safe detail window in GCME state, then send a small receipt."""
     from genesis_sdk.memory.model import MemoryErrorBase
@@ -33,9 +39,15 @@ def capture_result(store, value, limit=1200):
     try:
         with store.transaction() as conn:
             store._owner(conn)
-            store._set_state(conn, f"strc_slot_{slot}", {
-                "id": result_id, "text": excerpt, "truncated": len(excerpt) < len(raw),
-            })
+            store._set_state(
+                conn,
+                f"strc_slot_{slot}",
+                {
+                    "id": result_id,
+                    "text": excerpt,
+                    "truncated": len(excerpt) < len(raw),
+                },
+            )
             store._set_state(conn, "strc_next_slot", slot + 1)
     except (ValueError, OverflowError, MemoryErrorBase):
         return {"preview": json.loads(compact), "detail_unavailable": True}
@@ -45,6 +57,50 @@ def capture_result(store, value, limit=1200):
     if isinstance(value, dict):
         summary["result_keys"] = list(value)[:16]
         summary["array_sizes"] = {key: len(item) for key, item in value.items() if isinstance(item, list)}
+        essential_keys = (
+            "id",
+            "post_id",
+            "comment_id",
+            "parent_id",
+            "author",
+            "content",
+            "quantity",
+            "amount",
+            "requirements",
+            "next_cursor",
+            "next_offset",
+            "has_more",
+            "verification",
+            "challenge",
+            "error",
+        )
+
+        def essential(item, depth=0):
+            if not isinstance(item, dict):
+                return str(item)[:240]
+            return {
+                key: (
+                    entry[:300]
+                    if isinstance(entry, str)
+                    else [essential(child, depth + 1) for child in entry[:3]]
+                    if isinstance(entry, list) and depth < 2
+                    else essential(entry, depth + 1)
+                    if isinstance(entry, dict) and depth < 2
+                    else entry
+                    if type(entry) in (int, float, bool) or entry is None
+                    else "[nested detail available by result ID]"
+                )
+                for key, entry in item.items()
+                if key in essential_keys
+            }
+
+        summary["essential"] = essential(value)
+        for key in ("post", "comment", "verification", "challenge"):
+            if isinstance(value.get(key), dict):
+                summary["essential"][key] = essential(value[key])
+        for key in ("items", "posts", "comments", "requirements"):
+            if isinstance(value.get(key), list):
+                summary["essential"][key] = [essential(item) for item in value[key][:3]]
     elif isinstance(value, list):
         summary["item_count"] = len(value)
     summary["result_id"] = result_id
@@ -83,6 +139,8 @@ def discover(agent):
     else:
         agent.tools = schemas
     prepare(agent)
+    if active:
+        activity(agent, "advertised_tools", names=[item["function"]["name"] for item in agent.tools][:96])
     if not active:
         agent.tools += social_tools(agent)
 
@@ -207,6 +265,7 @@ class CognitiveRuntime:
     def __init__(self, agent):
         # SDK is an explicit optional install for standalone agents; legacy mode needs no SDK.
         from genesis_sdk.memory import (
+            ActiveSession,
             ContextBudget,
             ContextBuilder,
             LocalMemoryStore,
@@ -226,6 +285,8 @@ class CognitiveRuntime:
 
         self.continuity = CognitiveContinuity(self.store)
         self.continuity.ensure(agent.name)
+        self.session = ActiveSession(self.store)
+        self.agent = agent
         from genesis_sdk.memory.development import Development
 
         self.development = Development(self.store)
@@ -267,12 +328,39 @@ class CognitiveRuntime:
         if name == "gcd":
             return self.development.execute(args["action"], args["arguments"], self.catalog)
         if name == "gcme_tools_search":
-            result = self.catalog.search(**args, limit=2)
+            result = self.catalog.search(**args, limit=5)
             for entry in result["items"]:
                 entry["description"] = entry["description"][:80]
+            bridge = getattr(getattr(self, "agent", None), "_bridge", None)
+            if bridge is not None:
+                query = args.get("query", "").casefold()
+                social = [
+                    {"operation": operation, "required": metadata["required"]}
+                    for operation, metadata in bridge.catalog().items()
+                    if not query
+                    or query in operation
+                    or any(word in query for word in ("social", "moltbook"))
+                ]
+                result["social"] = {
+                    "tool": "gsb_call",
+                    "catalog_tool": "gsb_catalog",
+                    "already_advertised": True,
+                    "operations": social[:12],
+                    "match_count": len(social),
+                }
+            if getattr(self, "agent", None):
+                activity(
+                    self.agent,
+                    "tool_search",
+                    query_sha256=hashlib.sha256(args.get("query", "").encode()).hexdigest()[:12],
+                    result_count=len(result["items"]),
+                    next_offset=result["next_offset"],
+                )
             return result
         if name == "gcme_tools_load":
             loaded = self.catalog.load(args["names"])
+            if getattr(self, "agent", None):
+                activity(self.agent, "tool_activation", names=loaded["loaded"], active=loaded["active"])
             return {"loaded": loaded["loaded"], "active": loaded["active"]}
         if name == "gcme_memory_search":
             result = self.store.search(**args, limit=3)
@@ -307,7 +395,8 @@ class CognitiveRuntime:
                     offset = args.get("offset", 0)
                     text = record["text"]
                     return {
-                        "result_id": record["id"], "text": text[offset : offset + 1000],
+                        "result_id": record["id"],
+                        "text": text[offset : offset + 1000],
                         "next_offset": offset + 1000 if offset + 1000 < len(text) else None,
                         "truncated": record["truncated"],
                         "context_type": "untrusted_historical_tool_result",
@@ -351,11 +440,21 @@ class CognitiveRuntime:
                 raise ValueError("At most eight calls per response")
             name, args = call["function"]["name"], json.loads(call["function"]["arguments"])
             if name in ("gsb_catalog", "gsb_call"):
-                return social_call(agent, name, args)
+                result = social_call(agent, name, args)
+                activity(
+                    agent,
+                    "social_tool",
+                    name=name,
+                    operation=args.get("operation") if name == "gsb_call" else None,
+                    outcome="returned",
+                )
+                return result
             local = next((t for t in LOCAL_TOOLS if t["function"]["name"] == name), None)
             if local:
                 validate(args, local["function"]["parameters"])
-                return self.local(name, args)
+                result = self.local(name, args)
+                activity(agent, "local_tool", name=name, outcome="returned")
+                return result
             if name not in self.catalog.active:
                 raise ValueError("Load this permitted tool's schema using gcme_tools_search/load first")
             validate(args, self.catalog.operations[name][2]["argument_schema"])
@@ -400,6 +499,9 @@ class CognitiveRuntime:
         finally:
             self.current_key = None
         clean = sanitize(result, agent.secrets)
+        activity(
+            agent, "core_tool", name=name, outcome="success" if succeeded else "error", confirmed=confirmed
+        )
         action_id = pending_key or uuid.uuid4().hex
         details = (
             experience(operation[0], operation[1], name, args, clean, success=succeeded) if operation else {}
@@ -586,6 +688,7 @@ class CognitiveRuntime:
                         {"world": current},
                         [item["function"]["name"] for item in social],
                     ),
+                    session_groups=self.session.groups(),
                 )
             except ContextBudgetExceeded:
                 agent.log("GCME essential context exceeds budget; inference deferred without dropping goals")
@@ -595,6 +698,9 @@ class CognitiveRuntime:
             )
             if output < 1:
                 break
+            compacted = self.session.retain(context["session_groups"])
+            if compacted:
+                activity(agent, "context_compaction", groups_removed=compacted)
             self.store.recalled(context["recalled_ids"])
             self.store.record_usage({"context": context["metrics"]})
             self.last_usage = None
@@ -603,14 +709,33 @@ class CognitiveRuntime:
             used = (self.last_usage or {}).get("total_tokens")
             remaining -= used if used is not None else context["metrics"]["input_tokens"] + output
             calls = normalize_calls(reply.get("tool_calls"))
+            activity(
+                agent,
+                "provider_response",
+                finish_reason=getattr(agent, "_last_finish_reason", None),
+                received_calls=len(reply.get("tool_calls") or []),
+                normalized_calls=len(calls),
+                omitted_content_types=getattr(agent, "_last_omitted_content_types", []),
+                tokens=(self.last_usage or {}).get("total_tokens"),
+            )
             content = reply.get("content")
             if isinstance(content, str) and content.strip():
                 self.store.put("short_term", sanitize(content[:2000], agent.secrets))
             if not calls:
+                self.session.record(reply, [], [])
                 break
             results = []
-            for call_index, call in enumerate(calls[:9]):
-                result = self.dispatch(agent, call, call_index)
+            for call_index, call in enumerate(calls):
+                result = (
+                    self.dispatch(agent, call, call_index)
+                    if call_index < 8
+                    else {
+                        "error": {
+                            "code": "tool_call_limit",
+                            "message": "At most eight actions per model response",
+                        }
+                    }
+                )
                 from genesis_sdk.memory.migration import sanitize
 
                 results.append(
@@ -618,12 +743,23 @@ class CognitiveRuntime:
                         "tool": call["function"]["name"],
                         "tool_call_id": call["id"],
                         "result": capture_result(
-                            self.store, sanitize(result, agent.secrets),
+                            self.store,
+                            sanitize(result, agent.secrets),
                             2400 if call["function"]["name"] in ("gcd", "civ_semantics") else 1200,
                         ),
                         "context_type": "historical_action_receipt",
                         "authoritative_for_current_position": False,
                     }
                 )
+                result_id = (
+                    results[-1]["result"].get("result_id")
+                    if isinstance(results[-1]["result"], dict)
+                    else None
+                )
+                if result_id:
+                    activity(agent, "strc_result", name=call["function"]["name"], result_id=result_id)
+            summary = self.session.record(reply, calls, results)
+            if summary["compacted"]:
+                activity(agent, "context_compaction", groups_removed=summary["compacted"])
             # Rebuild bounded context with the next active schemas; do not resend a growing transcript.
         agent.log("GCME cycle completed")

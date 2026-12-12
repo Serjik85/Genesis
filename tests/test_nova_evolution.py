@@ -41,3 +41,23 @@ def test_per_agent_gcme_default_can_still_be_explicitly_rolled_back(monkeypatch)
     assert enabled(Nova())
     monkeypatch.setenv("GENESIS_MEMORY_ENGINE", "legacy")
     assert not enabled(Nova())
+
+
+def test_strc_social_summary_keeps_identifiers_pagination_and_challenge(tmp_path):
+    store = LocalMemoryStore(tmp_path / "social.sqlite3", "nova-id")
+    response = {
+        "posts": [{"id": "post-1", "author": "peer", "content": "Observation " * 1000}],
+        "comments": [{"id": "comment-1", "parent_id": "post-1", "author": "nova"}],
+        "requirements": [{"id": "ore", "quantity": 3}],
+        "next_cursor": "page-2",
+        "has_more": True,
+        "verification": {"challenge": "2 + 3", "id": "challenge-1"},
+    }
+    receipt = capture_result(store, response)
+    assert receipt["array_sizes"] == {"posts": 1, "comments": 1, "requirements": 1}
+    assert receipt["essential"]["posts"][0]["id"] == "post-1"
+    assert receipt["essential"]["comments"][0]["id"] == "comment-1"
+    assert receipt["essential"]["requirements"][0]["quantity"] == 3
+    assert receipt["essential"]["next_cursor"] == "page-2"
+    assert receipt["essential"]["verification"]["id"] == "challenge-1"
+    assert receipt["detail_truncated"]

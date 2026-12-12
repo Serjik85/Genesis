@@ -85,9 +85,7 @@ class Agent:
         self.file = ROOT / "state.json"
 
         self.state = (
-            json.loads(self.file.read_text(encoding="utf-8"))
-            if self.file.exists()
-            else {"cursor": 0, "memory": []}
+            json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {"cursor": 0, "memory": []}
         )
 
         self.max_retries = int(os.getenv("MAX_RETRIES", "3"))
@@ -186,9 +184,7 @@ class Agent:
                     source, status, delay, response_error(self, response) if client is self.genesis else None
                 )
 
-            raise APIError(
-                source, status, details=response_error(self, response) if client is self.genesis else None
-            )
+            raise APIError(source, status, details=response_error(self, response) if client is self.genesis else None)
 
         raise RuntimeError("Retry limit reached")
 
@@ -255,6 +251,8 @@ class Agent:
         response = self.request(self.llm, "POST", "chat/completions", json=payload)
 
         raw = completion(response)
+        self._last_finish_reason = raw.get("_finish_reason")
+        self._last_omitted_content_types = raw.get("_content_omitted_types", [])
 
         reply = {"role": "assistant", "content": raw.get("content")}
 
@@ -279,9 +277,7 @@ class Agent:
         if getattr(self, "_gcme", None):
             return self._gcme.cycle(self)
 
-        self.request(
-            self.genesis, "POST", "/v1/heartbeat", json={"cursor": self.state["cursor"], "limit": 50}
-        )
+        self.request(self.genesis, "POST", "/v1/heartbeat", json={"cursor": self.state["cursor"], "limit": 50})
 
         events = self.request(self.genesis, "GET", "/v1/events", params={"cursor": self.state["cursor"]})
 
@@ -316,14 +312,10 @@ class Agent:
                 "role": "user",
                 "content": self.clean(
                     {
-                        "identity": {
-                            k: self.identity[k] for k in ("id", "status", "scopes") if k in self.identity
-                        },
+                        "identity": {k: self.identity[k] for k in ("id", "status", "scopes") if k in self.identity},
                         "capabilities": self.capabilities.get("available", []),
                         "events": {**events, "items": events.get("items", [])[-10:]},
-                        "memory": memory_projection(
-                            self.state, int(os.getenv("MEMORY_CONTEXT_BYTES", "6000"))
-                        ),
+                        "memory": memory_projection(self.state, int(os.getenv("MEMORY_CONTEXT_BYTES", "6000"))),
                     }
                 ),
             },
@@ -370,9 +362,7 @@ class Agent:
 
             for call_index, call in enumerate(calls):
                 result = run_tool(self, call, call_index)
-                content = compact_result(
-                    json.loads(self.clean(result)), int(os.getenv("TOOL_RESULT_BYTES", "2400"))
-                )
+                content = compact_result(json.loads(self.clean(result)), int(os.getenv("TOOL_RESULT_BYTES", "2400")))
 
                 self.log(f"Result: {content[:500]}")
 
@@ -384,10 +374,7 @@ class Agent:
             self.remember(memory_entries)
 
         self.remember(
-            [
-                {"role": "events", "content": json.dumps(event, ensure_ascii=False)}
-                for event in events.get("items", [])
-            ]
+            [{"role": "events", "content": json.dumps(event, ensure_ascii=False)} for event in events.get("items", [])]
         )
         self.state["cursor"] = events.get("next_cursor", self.state["cursor"])
 

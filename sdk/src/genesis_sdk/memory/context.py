@@ -90,6 +90,7 @@ class ContextBuilder:
         catalog=(),
         tools=(),
         development=None,
+        session_groups=(),
     ):
         # Essential state is never silently discarded to fit a budget.
         payload = {
@@ -106,11 +107,13 @@ class ContextBuilder:
             "historical_recollections": [],
         }
 
+        active = []
+
         def pack():
             return [
                 {"role": "system", "content": RULES},
                 {"role": "user", "content": encoded(payload).decode()},
-            ]
+            ] + [message for group in active for message in group]
 
         def measure():
             messages = pack()
@@ -131,6 +134,12 @@ class ContextBuilder:
             raise ContextBudgetExceeded(
                 "Essential identity/current state/goals/pending actions/tools exceed budget; no inference requested"
             )
+        # Preserve native assistant/tool adjacency. A whole completed group fits or is omitted.
+        for group in reversed(list(session_groups)):
+            active.insert(0, group)
+            if not fits():
+                active.pop(0)
+                break
         if development is not None:
             payload["cognitive_development"] = development
             if not fits():
@@ -167,6 +176,8 @@ class ContextBuilder:
             "messages": messages,
             "tools": list(tools),
             "recalled_ids": ids,
+            "session_groups": active,
+            "session_compacted": len(session_groups) - len(active),
             "metrics": {
                 "request_bytes": size,
                 "byte_limit": self.budget.max_request_bytes,

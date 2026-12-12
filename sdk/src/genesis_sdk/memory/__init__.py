@@ -5,9 +5,11 @@ from .context import ContextBudget, ContextBuilder, provider_usage
 from .migration import export_page, import_page, migrate_legacy
 from .model import CapacityError, Conflict, ContextBudgetExceeded, MemoryErrorBase, OwnershipError
 from .recall import RecallEngine, RecallPolicy, recollection
+from .session import ActiveSession
 from .store import LocalMemoryStore, MemoryStorage
 
 __all__ = [
+    "ActiveSession",
     "CapacityError",
     "Conflict",
     "ContextBudget",

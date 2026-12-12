@@ -240,16 +240,62 @@ def test_malformed_provider_envelope_defers_without_dispatch(value):
 
 
 def test_structured_provider_content_preserves_tool_ids_and_ignores_reasoning():
-    message = completion({"choices": [{"message": {
-        "content": [{"type": "text", "text": "First "}, {"type": "text", "text": "second"}],
-        "reasoning_content": "private provider reasoning",
-        "tool_calls": [
-            {"id": "call-a", "type": "function", "function": {"name": "one", "arguments": "{}"}},
-            {"id": "call-b", "type": "function", "function": {"name": "two", "arguments": "{}"}},
-        ],
-    }}]})
+    message = completion(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": [{"type": "text", "text": "First "}, {"type": "text", "text": "second"}],
+                        "reasoning_content": "private provider reasoning",
+                        "tool_calls": [
+                            {
+                                "id": "call-a",
+                                "type": "function",
+                                "function": {"name": "one", "arguments": "{}"},
+                            },
+                            {
+                                "id": "call-b",
+                                "type": "function",
+                                "function": {"name": "two", "arguments": "{}"},
+                            },
+                        ],
+                    }
+                }
+            ]
+        }
+    )
     assert message["content"] == "First second"
     assert [call["id"] for call in message["tool_calls"]] == ["call-a", "call-b"]
+
+
+def test_mixed_mistral_chunks_keep_tool_calls_without_persisting_thoughts():
+    result = completion(
+        {
+            "choices": [
+                {
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "content": [
+                            {"type": "think", "text": "hidden"},
+                            {"type": "text", "text": "Inspecting evidence"},
+                        ],
+                        "tool_calls": [
+                            {
+                                "id": "mistral-call",
+                                "type": "function",
+                                "function": {"name": "probe", "arguments": "{}"},
+                            }
+                        ],
+                    },
+                }
+            ]
+        }
+    )
+    assert result["content"] == "Inspecting evidence"
+    assert result["_content_omitted_types"] == ["think"]
+    assert result["tool_calls"][0]["id"] == "mistral-call"
+    with pytest.raises(CycleDeferred):
+        completion({"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]})
 
 
 def test_identity_verification_is_required_before_any_model_attempt(tmp_path):

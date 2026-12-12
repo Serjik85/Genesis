@@ -100,10 +100,15 @@ def build(repo, output, agent="Tkach"):
         json.dumps({"agent": agent, "sdk_sha256": sdk_digest, "files": hashes}, indent=2) + "\n",
         encoding="utf-8",
     )
-    return {"agent": agent, "sdk_sha256": sdk_digest, "release_files": len(hashes), "private_data_included": False}
+    return {
+        "agent": agent,
+        "sdk_sha256": sdk_digest,
+        "release_files": len(hashes),
+        "private_data_included": False,
+    }
 
 
-def check(release, app=None, baseline=None, journal=None):
+def check(release, app=None, baseline=None, journal=None, social_journal=None):
     if baseline and not app:
         raise ValueError("A baseline comparison requires --app")
     if sys.version_info[:2] < (3, 13):
@@ -153,6 +158,19 @@ def check(release, app=None, baseline=None, journal=None):
                 if digest(app / name) != expected:
                     raise ValueError("Private state/config differs from backup")
             verify_journal(app, saved, journal)
+            if "social_journal" in saved:
+                social_source = (
+                    Path(social_journal)
+                    if social_journal
+                    else Path(saved.get("social_journal_path") or app / "social.sqlite3")
+                )
+                social_actual = journal_fingerprint(social_source) if social_source.exists() else None
+                if social_actual != saved["social_journal"]:
+                    raise ValueError("Standalone social journal differs from stopped-agent backup")
+            for name, expected in saved.get("social_source_files", {}).items():
+                path = (app / name).resolve()
+                if not path.is_relative_to(app.resolve()) or digest(path) != expected:
+                    raise ValueError("Standalone social source differs from stopped-agent backup")
     return {
         "python": sys.version.split()[0],
         "sqlite": sqlite3.sqlite_version,
@@ -162,7 +180,7 @@ def check(release, app=None, baseline=None, journal=None):
     }
 
 
-def backup(app, output, journal=None, agent="Tkach"):
+def backup(app, output, journal=None, agent="Tkach", social_journal=None):
     selected = files_for(agent)
     if output.exists() or output.resolve().is_relative_to(app.resolve()):
         raise ValueError("Use a new private backup directory outside the agent directory")
@@ -189,6 +207,15 @@ def backup(app, output, journal=None, agent="Tkach"):
             if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                 raise ValueError("Runtime journal backup integrity check failed")
     journal_hash = journal_fingerprint(output / "runtime.sqlite3") if journal_path.exists() else None
+    social_path = Path(social_journal).resolve() if social_journal else app / "social.sqlite3"
+    social_hash = None
+    if social_path.exists():
+        with (
+            closing(readonly(social_path)) as conn,
+            closing(sqlite3.connect(output / "social.sqlite3")) as target,
+        ):
+            conn.backup(target)
+        social_hash = journal_fingerprint(output / "social.sqlite3")
     private_files = {}
     for name in (*selected, *PRIVATE):
         path = app / name
@@ -196,6 +223,25 @@ def backup(app, output, journal=None, agent="Tkach"):
             shutil.copy2(path, output / name)
             if name in PRIVATE:
                 private_files[name] = digest(path)
+    social_source_files = {}
+    standalone = app / "legacy_social.py"
+    if standalone.is_file():
+        if standalone.is_symlink():
+            raise ValueError("Standalone social source must not be a symlink")
+        shutil.copy2(standalone, output / standalone.name)
+        social_source_files[standalone.name] = digest(standalone)
+    social_sdk = app / "social_sdk"
+    if social_sdk.is_dir():
+        if social_sdk.is_symlink() or any(path.is_symlink() for path in social_sdk.rglob("*")):
+            raise ValueError("Standalone social SDK must not contain symlinks")
+        shutil.copytree(social_sdk, output / "social_sdk")
+        social_source_files.update(
+            {
+                path.relative_to(app).as_posix(): digest(path)
+                for path in social_sdk.rglob("*")
+                if path.is_file()
+            }
+        )
     runtime = app / "_runtime"
     if runtime.is_symlink():
         old_runtime = str(runtime.resolve(strict=True))
@@ -219,6 +265,9 @@ def backup(app, output, journal=None, agent="Tkach"):
                 "old_runtime_kind": runtime_kind,
                 "journal": journal_hash,
                 "journal_path": str(journal_path.resolve()),
+                "social_journal": social_hash,
+                "social_journal_path": str(social_path.resolve()),
+                "social_source_files": social_source_files,
             },
             indent=2,
         )
@@ -244,6 +293,7 @@ def main():
     verify.add_argument(
         "--journal", type=Path, help="Explicit custom/shared runtime journal; all writers must be stopped"
     )
+    verify.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
     save = sub.add_parser("backup")
     save.add_argument("--app", type=Path, required=True)
     save.add_argument("--output", type=Path, required=True)
@@ -251,13 +301,14 @@ def main():
     save.add_argument(
         "--journal", type=Path, help="Explicit custom/shared runtime journal; never inferred from .env"
     )
+    save.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.repo, args.output, args.agent)
     elif args.command == "check":
-        result = check(args.release, args.app, args.baseline, args.journal)
+        result = check(args.release, args.app, args.baseline, args.journal, args.social_journal)
     else:
-        result = backup(args.app, args.output, args.journal, args.agent)
+        result = backup(args.app, args.output, args.journal, args.agent, args.social_journal)
     print(json.dumps(result))
 
 

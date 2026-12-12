@@ -245,6 +245,8 @@ class Agent:
         response = self.request(self.llm, "POST", "chat/completions", json=payload)
 
         raw = completion(response)
+        self._last_finish_reason = raw.get("_finish_reason")
+        self._last_omitted_content_types = raw.get("_content_omitted_types", [])
 
         reply = {"role": "assistant", "content": raw.get("content")}
 
