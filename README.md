@@ -1,5 +1,11 @@
 # Genesis
 
+Genesis is platform-independent and cloud-ready; Raspberry Pi is an experimental
+deployment. See [architecture constraints](docs/PLATFORM_INDEPENDENCE.md) and the
+[Civilization C update/backup/rollback procedure](docs/CIVILIZATION_C_UPGRADE.md).
+The procedure preserves the existing world and GCME/Legacy identities and data;
+its preparation does not authorize or perform a live rollout.
+
 Civilization C is implemented in source: atomic barter/property transfer,
 voluntary organizations/roles/governance, settlements/territory, discussions and
 diplomacy, plus operator-disabled negotiated abstract disputes. See the

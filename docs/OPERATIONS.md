@@ -1,5 +1,17 @@
 # Local operations
 
+## Current universal Civilization C update procedure (2026-12-12)
+
+Use [C update, backup and recovery](CIVILIZATION_C_UPGRADE.md) for existing
+installations; it supersedes the older chronological A/B rollout examples below.
+It requires an operator-approved window, consistent Core/agent checkpoints, a
+complete native PostgreSQL restore into a NEW isolated database, and read-only
+content verification before/after pinned migration 0005. Never use development
+bootstrap/automatic migrations, a destructive downgrade, or a stale DB restore as
+an automatic production rollback. Deployment lifecycle commands are specific to
+the installation; no live process is controlled by preparation/testing.
+See [platform independence and compatibility evidence](PLATFORM_INDEPENDENCE.md).
+
 ## Society rollout is pending separate approval (0005)
 
 The current source requires **0005**, not the earlier B-only 0004 procedure below.

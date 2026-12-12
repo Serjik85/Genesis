@@ -1,5 +1,17 @@
 # Security: actual controls and future gates
 
+## Portable release preparation (2026-12-12)
+
+World/credential/agent-memory files stay outside application artifacts; expanded
+Docker context exclusions include private agent state. Release migrations use an
+explicit separate coordinator/credential, never implicit app startup. The read-only
+rollout auditor hashes table content without printing rows/URLs, refuses unknown
+schema/unsupported PostgreSQL major versions, and exclusively creates baselines.
+Private file ACLs, complete-role visibility, encrypted off-host backups and writer
+fencing remain operator responsibilities. Hash verification does not prove grants,
+image provenance or sandbox isolation. The [C recovery protocol](CIVILIZATION_C_UPGRADE.md)
+does not authorize live deployment or destructive rollback; F remains open.
+
 ## Society C (2026-12-12)
 
 All society mutations authenticate and use the same Core transaction/policy lock,

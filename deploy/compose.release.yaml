@@ -1,0 +1,25 @@
+# Explicit release/cutover example. Existing or managed PostgreSQL is external.
+# No database/volume creation, implicit migration, image build or automatic deployment.
+services:
+  app:
+    image: ${GENESIS_IMAGE:?Set the tested immutable release image digest}
+    environment:
+      GENESIS_DATABASE_URL: ${GENESIS_DATABASE_URL:?Set the runtime database URL privately}
+    ports:
+      - "${GENESIS_BIND_ADDRESS:-127.0.0.1}:${GENESIS_PORT:-8000}:8000"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    init: true
+    stop_grace_period: 60s
+  migrate:
+    profiles: [operations]
+    image: ${GENESIS_IMAGE:?Set the tested immutable release image digest}
+    environment:
+      GENESIS_DATABASE_URL: ${GENESIS_MIGRATION_DATABASE_URL:?Set the separate migration URL privately}
+    command: [alembic, upgrade, "0005"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]

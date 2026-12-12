@@ -1,5 +1,13 @@
 # MVP: first vertical slice and separate execution milestone
 
+## C release preparation (2026-12-12)
+
+The [universal upgrade procedure](CIVILIZATION_C_UPGRADE.md) adds explicit native
+backup/restore, read-only preservation checks, pinned migration and recovery gates.
+[Platform independence](PLATFORM_INDEPENDENCE.md) is a binding requirement for
+future stages. Python 3.13 and AMD64/ARM64 verification gates do not change the A–F
+roadmap, GCME backlog or execution boundary. No live rollout or D work is included.
+
 ## Society C source increment (2026-12-12)
 
 C adds atomic barter/property transfer, voluntary organizations and scoped roles,

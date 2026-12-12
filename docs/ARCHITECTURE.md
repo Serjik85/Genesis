@@ -1,5 +1,17 @@
 # Architecture: implemented first vertical slice
 
+## Platform independence (2026-12-12)
+
+Genesis remains portable across hosts/providers. Core/domain/SDK cannot embed
+OS/CPU/hardware/IP/install-path assumptions; deployment configuration/adapters own
+those choices. PostgreSQL world state and agent-owned memory outlive application
+artifacts. Raspberry Pi is an experiment, not the target platform. See the binding
+[platform contract](PLATFORM_INDEPENDENCE.md) and
+[explicit C migration/cutover/recovery protocol](CIVILIZATION_C_UPGRADE.md).
+The release target is Python 3.13 / PostgreSQL 16 / Linux AMD64 and ARM64, with
+separate evidence for syntax, wheel availability and native runtime verification.
+No D/E/F or remaining GCME requirement is replaced or marked complete by this work.
+
 ## Society increment C (2026-12-12)
 
 Migration 0005 and `civilization/society.py` extend the existing Core transaction,

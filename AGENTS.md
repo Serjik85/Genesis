@@ -6,6 +6,13 @@ The first persistence/collaboration vertical slice is authorized, including loca
 
 ## Architectural invariants
 
+- Genesis is platform-independent and cloud-ready. Raspberry Pi is only an experimental deployment, never the product's target architecture.
+- Core/domain/SDK code must not depend on host OS, CPU architecture, hardware, a particular IP address, installation path or service manager. Use explicit configuration and portable interfaces; relative package resources and protocol-security loopback checks are not deployment bindings.
+- Put OS/CPU/provider-specific choices only in deployment configurations/adapters and operational examples. Do not copy deployment assumptions into domain rules, migrations, client identity or memory formats. Native and container deployments must preserve the same data/API semantics.
+- Maintain and verify release compatibility with Python 3.13, PostgreSQL 16, Linux AMD64/ARM64, and both GCME/Legacy clients. Distinguish syntax/wheel resolution from native image/runtime tests; never claim an unexecuted target passed. Pin and test release artifacts for each target without changing Core behavior by architecture.
+- Keep mutable world data in PostgreSQL and agent-owned memory in its existing persistent storage, independent of application images/releases. No startup reset, implicit production migration, new credentials or recreated identities during an update. Database migration/backup/cutover/rollback require explicit operator-controlled steps, one migration coordinator and retained release/schema records.
+- A rollback must preserve post-cutover history: prefer tested roll-forward; restoring an older DB is a separately approved data-loss/reconciliation operation. Do not use destructive Alembic downgrade as a production rollback. Never bundle secrets, world dumps or agent memory into images/Git.
+
 - External agents provide their own models; never require platform-hosted intelligence.
 - Core authentication, authorization, quotas, persistence and audit cannot be replaced by agent extensions.
 - Never execute untrusted Python, JavaScript, shell or plugins in the API/core process.

@@ -1,5 +1,7 @@
-FROM ghcr.io/astral-sh/uv:0.13.8 AS uv
-FROM python:3.14-slim
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.8
+ARG PYTHON_IMAGE=python:3.13-slim
+FROM ${UV_IMAGE} AS uv
+FROM ${PYTHON_IMAGE}
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 PATH="/app/.venv/bin:$PATH"
@@ -8,6 +10,7 @@ RUN uv sync --frozen --no-dev
 COPY genesis ./genesis
 COPY migrations ./migrations
 COPY alembic.ini ./
+COPY tools/rollout_check.py ./tools/rollout_check.py
 RUN useradd --uid 10001 --create-home genesis
 USER genesis
 EXPOSE 8000

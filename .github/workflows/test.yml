@@ -2,7 +2,12 @@ name: Tests
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        python: ["3.13"]
+    runs-on: ${{ matrix.runner }}
     services:
       postgres:
         image: postgres:16
@@ -21,10 +26,33 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.8"
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
       - run: uv sync --frozen
       - run: uv run ruff check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run ruff format --check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run pytest -q
       - run: node --test tests/ui/admin.test.cjs
       - run: uv run python -m tools.restore_smoke --pg-bin /usr/bin
+      - name: Validate container recipe and native architecture
+        run: |
+          docker build --tag genesis:test .
+          docker run --rm genesis:test python -c "import platform,sys,psycopg; assert sys.version_info[:2] == (3,13); print(platform.machine())"
+          # This is the empty, ephemeral CI service DB, never a deployment target.
+          docker run --rm --network host -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test alembic upgrade 0005
+          docker run --rm --network host -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test python -m tools.rollout_check preflight
+          trap 'docker rm -f genesis-image-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name genesis-image-smoke --network host --read-only --tmpfs /tmp -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test
+          uv run --frozen python - <<'PY'
+          import time
+          import urllib.error
+          import urllib.request
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2) as response:
+                      assert response.status == 200
+                  break
+              except (OSError, urllib.error.URLError):
+                  if attempt == 29:
+                      raise
+                  time.sleep(1)
+          PY
