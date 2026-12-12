@@ -27,6 +27,11 @@ The first persistence/collaboration vertical slice is authorized, including loca
 
 Use uv with the committed lockfile. Tests require real PostgreSQL and GENESIS_TEST_DATABASE_URL with CREATEDB on a disposable cluster; fixtures create/drop only random test databases. Run pytest and Ruff for relevant changes. Never replace PostgreSQL concurrency tests with SQLite or silently skip them. Read [operations](docs/OPERATIONS.md) before touching persistent data. Keep secrets in ignored .env/.local only, not tasks, documentation or logs.
 
+Public-deployment SQL tests additionally require native PostgreSQL 16 `psql` on PATH
+and CREATEROLE on that disposable cluster; generated test roles are removed afterward.
+Container ingress/backup checks run only in isolated, randomly named Compose projects.
+They must never target an existing Coolify project, database or production volume.
+
 ## Research and changes
 
 Read the relevant documents under [docs](docs/) before changing decisions. Distinguish observed upstream facts, proposed Genesis decisions and unverified assumptions. Link primary sources and record review dates. Do not copy upstream implementation or assets. Check file-level licenses before any future reuse; repository badges alone are insufficient.

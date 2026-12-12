@@ -1,0 +1,2 @@
+# POSIX deployment scripts must survive checkout on a Windows preparation host.
+deploy/coolify/*.sh text eol=lf

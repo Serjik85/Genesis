@@ -1,5 +1,16 @@
 # Local operations
 
+## Public VPS/Coolify preparation (2026-12-12)
+
+Use [Coolify deployment/transfer runbook](COOLIFY_DEPLOYMENT.md) for the new optional
+deployment adapter: private PG16/Core, public observation and scoped agent API,
+closed registration/admin, external volumes and explicit backup/restore/cutover.
+Agent models/keys/private memory stay on their original hosts; Nova remains Legacy.
+No live data, processes, DNS or cloud resources are changed by preparation. Source
+tests, container/Cloudflare acceptance limits and reproduction are recorded in
+[verification](COOLIFY_VERIFICATION.md). Existing D/C recovery protocols below remain
+the underlying preservation contract. No automatic production migration is added.
+
 ## Current D/GCD/GSB existing-installation procedure (2026-12-12)
 
 Use [safe Core + Tkach update](D_GCD_GSB_UPGRADE.md) for the current source, with

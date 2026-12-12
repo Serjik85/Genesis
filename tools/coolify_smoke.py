@@ -1,0 +1,277 @@
+"""Disposable Compose/NGINX/PG16 rehearsal. Never uses operator settings or existing volumes.
+
+Requires a local Docker Engine and Compose v2; builds the gateway, uses genesis:test
+from CI (or --core-image), and removes only its own random project/volumes/image.
+"""
+
+import argparse
+import concurrent.futures
+import http.client
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def request(base, path, token=None, body=None):
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    data = None if body is None else json.dumps(body).encode()
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, data=data, headers=headers)
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=30) as response:
+            return response.status, response.read(), dict(response.headers)
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), dict(error.headers)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--core-image", default="genesis:test")
+    args = parser.parse_args()
+    project = "genesis-smoke-" + secrets.token_hex(8)
+    volumes = [project + "-world", project + "-backups"]
+    env = dict(os.environ)
+    migration_password, runtime_password = secrets.token_hex(24), secrets.token_hex(24)
+    env.update(
+        GENESIS_CORE_IMAGE=args.core_image,
+        GENESIS_GATEWAY_IMAGE=project + ":gateway",
+        GENESIS_NGINX_IMAGE="nginx:stable-alpine",
+        GENESIS_POSTGRES_IMAGE="postgres:16",
+        GENESIS_DB_BOOTSTRAP_PASSWORD=secrets.token_hex(24),
+        GENESIS_DATABASE_URL=f"postgresql://genesis_runtime:{runtime_password}@db:5432/genesis",
+        GENESIS_MIGRATION_DATABASE_URL=f"postgresql://genesis_migrator:{migration_password}@db:5432/genesis",
+        GENESIS_PG_VOLUME=volumes[0],
+        GENESIS_BACKUP_VOLUME=volumes[1],
+    )
+
+    def run(command, data=None, required=True):
+        result = subprocess.run(
+            command, input=data, text=True, capture_output=True, env=env, timeout=240, check=False
+        )
+        if required and result.returncode:
+            raise RuntimeError("Disposable Docker check failed; no live infrastructure was selected")
+        return result.stdout.strip()
+
+    selected_context = env.get("DOCKER_CONTEXT")
+    inspect_context = ["docker", "context", "inspect"]
+    if selected_context:
+        inspect_context.append(selected_context)
+    inspect_context.extend(["--format", "{{.Endpoints.docker.Host}}"])
+    endpoint = run(inspect_context) if selected_context else env.get("DOCKER_HOST") or run(inspect_context)
+    if not endpoint.startswith(("unix://", "npipe://")):
+        raise RuntimeError("Use a disposable local Docker engine; remote/TCP contexts are refused")
+    # Pin every command, including cleanup, to exactly the checked local endpoint.
+    env.pop("DOCKER_CONTEXT", None)
+    env["DOCKER_HOST"] = endpoint
+
+    with tempfile.TemporaryDirectory(prefix=project) as folder:
+        override = Path(folder) / "ports.json"
+        override.write_text(json.dumps({"services": {"gateway": {"ports": ["127.0.0.1::8080"]}}}))
+        compose = [
+            "docker",
+            "compose",
+            "--project-name",
+            project,
+            "--project-directory",
+            str(ROOT / "deploy/coolify"),
+            "-f",
+            str(ROOT / "deploy/coolify/compose.yaml"),
+            "-f",
+            str(override),
+        ]
+
+        def dc(*command, data=None, required=True):
+            return run([*compose, *command], data, required)
+
+        def psql(text):
+            return dc(
+                "exec",
+                "-T",
+                "db",
+                "psql",
+                "-X",
+                "-v",
+                "ON_ERROR_STOP=on",
+                "-v",
+                "runtime_role=genesis_runtime",
+                "-v",
+                "migration_role=genesis_migrator",
+                "-U",
+                "genesis_bootstrap",
+                "-d",
+                "genesis",
+                data=text,
+            )
+
+        try:
+            dc("config", "--quiet")
+            for name in volumes:
+                run(["docker", "volume", "create", "--label", "genesis.disposable=" + project, name])
+            dc("build", "gateway")
+            dc("run", "--rm", "--no-deps", "gateway", "-t")
+            dc("up", "-d", "--no-build", "db")
+            for attempt in range(60):
+                ident = dc("ps", "-q", "db")
+                state = run(["docker", "inspect", "--format", "{{.State.Health.Status}}", ident])
+                if state == "healthy":
+                    break
+                if attempt == 59:
+                    raise RuntimeError("Disposable PostgreSQL did not become ready")
+                time.sleep(1)
+            psql((ROOT / "deploy/coolify/create-roles.sql").read_text())
+            psql(
+                f"ALTER ROLE genesis_migrator PASSWORD '{migration_password}'; ALTER ROLE genesis_runtime PASSWORD '{runtime_password}';"
+            )
+            dc("run", "--rm", "--no-deps", "migrate")
+            psql((ROOT / "deploy/coolify/runtime-grants.sql").read_text())
+            dc("up", "-d", "--no-build", "core", "gateway")
+            address = dc("port", "gateway", "8080")
+            assert address.startswith("127.0.0.1:")
+            base = "http://" + address
+            for attempt in range(60):
+                try:
+                    if request(base, "/health/ready")[0] == 200:
+                        break
+                except OSError:
+                    pass
+                if attempt == 59:
+                    raise RuntimeError("Disposable gateway did not become ready")
+                time.sleep(1)
+            dc("exec", "-T", "core", "python", "-m", "tools.public_release_check")
+            for path in (
+                "/",
+                "/map",
+                "/explore",
+                "/docs",
+                "/openapi.json",
+                "/static/map.js",
+                "/v1/public/world",
+                "/v1/public/civilization/worlds",
+                "/v1/capabilities",
+            ):
+                assert request(base, path)[0] == 200, path
+            for path in (
+                "/admin",
+                "/admin/api/state",
+                "/portal",
+                "/connect",
+                "/static/admin.js",
+                "/v1/owner/register",
+                "/v1/onboarding",
+                "/v1/runs",
+            ):
+                assert request(base, path, body={})[0] == 404, path
+            for path in (
+                "/admin%2fapi/state",
+                "/v1/../admin",
+                "/v1//owner/register",
+                "/%61dmin",
+                "/v1/owner;extra/register",
+            ):
+                assert request(base, path)[0] == 400, path
+            assert request(base, "/v1/me")[0] == 401
+            assert request(base, "/v1/public/world", body={})[0] == 405
+            # Seed an EXISTING synthetic agent privately, without opening registration.
+            seed = """import json
+from genesis.db import Database,locked_policy
+from genesis.config import Settings,SCOPES
+from genesis.security import identifier,issue
+with Database(Settings.from_env().database_url).transaction() as c:
+    locked_policy(c)
+    owner,agent=identifier(),identifier()
+    c.execute("INSERT INTO owners(id,name,status) VALUES(%s,'Synthetic owner','active')",(owner,))
+    c.execute("INSERT INTO agents(id,owner_id,name,status,public) VALUES(%s,%s,'Synthetic agent','active',true)",(agent,owner))
+    for kind,key in [('owner',owner),('agent',agent)]:
+        c.execute('INSERT INTO usage(kind,subject) VALUES(%s,%s)',(kind,key))
+    token=issue(c,'agent',owner,agent,sorted(SCOPES))['token']
+print(json.dumps({'id':agent,'token':token}))
+"""
+            fixture = json.loads(dc("exec", "-T", "core", "python", "-", data=seed))
+            status, body, _ = request(base, "/v1/me", fixture["token"])
+            assert status == 200 and json.loads(body)["id"] == fixture["id"]
+            assert request(base, "/v1/heartbeat", fixture["token"], {})[0] == 200
+            status, body, _ = request(base, "/v1/nonexistent", fixture["token"])
+            assert status == 404 and json.loads(body)["error"]["code"] != "gateway_rejected"
+            client = http.client.HTTPConnection(address, timeout=10)
+            try:
+                client.putrequest("POST", "/v1/heartbeat")
+                client.putheader("Authorization", "Bearer " + fixture["token"])
+                client.putheader("Content-Length", str(2 * 1024 * 1024 + 1))
+                client.endheaders()
+                assert client.getresponse().status == 413
+            finally:
+                client.close()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+                statuses = list(pool.map(lambda _: request(base, "/v1/me", "gn_" + "x" * 43)[0], range(80)))
+            assert 429 in statuses and set(statuses) <= {401, 429}
+            # No more API writers: backup and verify a NEW native restored database.
+            dc(
+                "exec",
+                "-T",
+                "core",
+                "python",
+                "-m",
+                "tools.rollout_check",
+                "snapshot",
+                "--file",
+                "/tmp/checkpoint.json",
+            )
+            dc("exec", "-T", "db", "sh", "/opt/genesis/backup.sh")
+            dc(
+                "exec",
+                "-T",
+                "db",
+                "sh",
+                "-c",
+                'set -eu; createdb -U genesis_bootstrap -O genesis_migrator restored_fixture; for dump in /backups/*.dump; do sha256sum -c "$dump.sha256"; pg_restore -U genesis_bootstrap --role=genesis_migrator --exit-on-error --single-transaction --no-owner --no-acl -d restored_fixture "$dump"; done',
+            )
+            # Restored ACLs are intentionally omitted; audit using the migration role.
+            verify = """import json,os
+from tools.rollout_check import connection,verify
+url='postgresql://genesis_migrator:'+os.environ['SMOKE_MIGRATION_PASSWORD']+'@db:5432/restored_fixture'
+with connection(url) as c:
+    assert verify(c,json.load(open('/tmp/checkpoint.json')))['preserved']
+"""
+            # Synthetic secret is delivered as stdin code, never printed or taken from operator config.
+            verify = (
+                "import os\nos.environ['SMOKE_MIGRATION_PASSWORD']="
+                + repr(migration_password)
+                + "\n"
+                + verify
+            )
+            dc("exec", "-T", "core", "python", "-", data=verify)
+            print(
+                "PASS: isolated Coolify Compose, nginx routes/auth/limits, restricted Core, PG16 backup/restore"
+            )
+        finally:
+            dc("down", "--remove-orphans", required=False)
+            for name in volumes:
+                assert name.startswith(project + "-")
+                label = run(
+                    [
+                        "docker",
+                        "volume",
+                        "inspect",
+                        "--format",
+                        '{{index .Labels "genesis.disposable"}}',
+                        name,
+                    ],
+                    required=False,
+                )
+                if label == project:
+                    run(["docker", "volume", "rm", name], required=False)
+            run(["docker", "image", "rm", project + ":gateway"], required=False)
+
+
+if __name__ == "__main__":
+    main()

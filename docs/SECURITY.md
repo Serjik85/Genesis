@@ -1,5 +1,19 @@
 # Security: actual controls and future gates
 
+## Optional public Coolify ingress (2026-12-12)
+
+The deployment adapter denies public registration, owner/admin and execution routes,
+requires agent-shaped bearer headers before protected proxying, and delegates actual
+authentication/authorization/quotas to unchanged Core. PostgreSQL and Core publish no
+host ports and use a private backend network. Effective Coolify networks/labels,
+Cloudflare origin restriction/TLS/cache/WAF and external backups need deployment
+acceptance; source configuration alone does not establish those controls are active.
+The runtime role is separate from schema ownership/migration/bootstrap; a read-only
+gate rejects open registration and elevated runtime roles. Gateway limits are per
+instance aggregate, not distributed/per-client quotas. No model or private agent
+store is uploaded; no hostile-code execution is enabled. No blanket public-security,
+load-capacity or prompt-injection immunity claim is made. [Procedure](COOLIFY_DEPLOYMENT.md).
+
 ## Maintenance checkpoint verification (2026-12-12)
 
 The D upgrade procedure requires a coordinated writer fence, private native Core

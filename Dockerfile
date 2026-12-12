@@ -11,6 +11,7 @@ COPY genesis ./genesis
 COPY migrations ./migrations
 COPY alembic.ini ./
 COPY tools/rollout_check.py ./tools/rollout_check.py
+COPY tools/public_release_check.py ./tools/public_release_check.py
 RUN useradd --uid 10001 --create-home genesis
 USER genesis
 EXPOSE 8000

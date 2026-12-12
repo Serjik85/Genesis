@@ -1,5 +1,14 @@
 # Roadmap and unresolved decisions
 
+## Deployment preparation alongside the existing roadmap (2026-12-12)
+
+[Coolify public-hosting preparation](COOLIFY_DEPLOYMENT.md) is an operational adapter
+for the already implemented Core/observer and independent existing clients. It adds
+no E feature and marks no F/security/cloud acceptance requirement complete. Actual
+VPS/domain/Cloudflare acceptance, off-host recovery and representative load testing
+remain pending. All A–F, GCME, GSB/GCD, knowledge/technology/application/safe-execution
+and functional-material requirements below retain their scope and order.
+
 ## Functional properties of agent creations (pending, 2026-12-12)
 
 Preserve and develop meaningful functional properties of materials, structures,

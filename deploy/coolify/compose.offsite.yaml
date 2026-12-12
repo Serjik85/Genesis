@@ -1,0 +1,26 @@
+# Optional one-off encrypted backup adapter. Combine only on the approved backup host.
+# No DB network, Docker socket, agent memory or LLM credentials.
+services:
+  offsite:
+    profiles: [operations]
+    image: ${GENESIS_RESTIC_IMAGE:?Set a reviewed restic image digest for the target architecture}
+    entrypoint: [restic]
+    command: [backup, /backups, --exclude, "*.partial", --tag, genesis-world]
+    environment:
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?Set an independent private repository}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?Inject the separate repository encryption secret}
+      RESTIC_CACHE_DIR: /tmp/restic-cache
+      AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${BACKUP_S3_REGION:-}
+    networks: [default]
+    volumes:
+      - backups:/backups:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    restart: "no"

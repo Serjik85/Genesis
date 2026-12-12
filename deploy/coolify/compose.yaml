@@ -1,0 +1,115 @@
+# Coolify Base Directory: /deploy/coolify; Compose Location: /compose.yaml.
+# No published host ports, implicit migration, enrollment or agent processes.
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+      args:
+        NGINX_IMAGE: ${GENESIS_NGINX_IMAGE:-nginx:stable-alpine}
+    image: ${GENESIS_GATEWAY_IMAGE:-genesis-gateway:candidate}
+    expose: ["8080"]
+    depends_on:
+      core:
+        condition: service_started
+    networks: [default, backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8081/health/ready"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    logging: &logs
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  core:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        UV_IMAGE: ${GENESIS_UV_IMAGE:-ghcr.io/astral-sh/uv:0.13.8}
+        PYTHON_IMAGE: ${GENESIS_PYTHON_IMAGE:-python:3.13-slim}
+    image: ${GENESIS_CORE_IMAGE:-genesis-core:candidate}
+    environment:
+      GENESIS_DATABASE_URL: ${GENESIS_DATABASE_URL:?Set the restricted runtime URL privately}
+    command: [uvicorn, "genesis.app:create_app", --factory, --host, "0.0.0.0", --port, "8000", --limit-concurrency, "32", --timeout-keep-alive, "5", --no-proxy-headers, --no-access-log]
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    logging: *logs
+  db:
+    image: ${GENESIS_POSTGRES_IMAGE:-postgres:16}
+    environment:
+      POSTGRES_DB: genesis
+      POSTGRES_USER: genesis_bootstrap
+      POSTGRES_PASSWORD: ${GENESIS_DB_BOOTSTRAP_PASSWORD:?Set a private database bootstrap password}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: [postgres, -c, max_connections=80]
+    networks: [backend]
+    volumes:
+      - world:/var/lib/postgresql/data
+      - backups:/backups
+      - ./backup.sh:/opt/genesis/backup.sh:ro
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logs
+  migrate:
+    profiles: [operations]
+    image: ${GENESIS_CORE_IMAGE:-genesis-core:candidate}
+    environment:
+      GENESIS_DATABASE_URL: ${GENESIS_MIGRATION_DATABASE_URL:?Set a separate private migration URL}
+    command: [alembic, upgrade, "0005"]
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 64
+    restart: "no"
+    logging: *logs
+networks:
+  default: {}
+  backend:
+    internal: true
+volumes:
+  world:
+    external: true
+    name: ${GENESIS_PG_VOLUME:?Select a pre-created NEW empty candidate volume}
+  backups:
+    external: true
+    name: ${GENESIS_BACKUP_VOLUME:?Select a pre-created private backup volume}

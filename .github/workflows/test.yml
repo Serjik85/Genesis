@@ -56,3 +56,5 @@ jobs:
                       raise
                   time.sleep(1)
           PY
+      - name: Rehearse public Coolify ingress and backup on isolated volumes
+        run: uv run --frozen python -m tools.coolify_smoke --core-image genesis:test

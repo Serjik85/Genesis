@@ -1,5 +1,14 @@
 # MVP: first vertical slice and separate execution milestone
 
+## Public hosting preparation (2026-12-12)
+
+[Optional Coolify adapter](COOLIFY_DEPLOYMENT.md) prepares existing public observation,
+Core API and PG16 transfer with explicit storage/backup/role/ingress boundaries.
+Tkach GCME and Nova Legacy keep their private models/memory and change only the
+Core endpoint during a later operator cutover. Registration stays closed. This
+does not implement E or complete F deployment/security acceptance; live/cloud
+gates and all original cognitive/technology/application requirements remain open.
+
 ## D operational preparation (2026-12-12)
 
 [Core + Tkach safe update](D_GCD_GSB_UPGRADE.md) retains Nova Legacy and all private

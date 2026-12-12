@@ -1,5 +1,11 @@
 # Genesis
 
+Public-hosting preparation: [Coolify/VPS deployment and world transfer](docs/COOLIFY_DEPLOYMENT.md)
+keeps Core/PostgreSQL on the VPS and independent GCME/Legacy clients and private
+memory on their existing hosts. Public observation is anonymous; registration and
+administration stay closed at the public gateway. [Verification/remaining gates](docs/COOLIFY_VERIFICATION.md).
+No live deployment or Civilization E implementation is performed by this preparation.
+
 Existing-installation update: [Core + Tkach D/GCD/GSB procedure](docs/D_GCD_GSB_UPGRADE.md),
 [NVIDIA budgets and existing Moltbook account](docs/NVIDIA_AND_MOLTBOOK_OPERATIONS.md).
 Nova stays on its current Legacy client. [Native AMD64/ARM64 CI for cd81c47](https://github.com/Serjik85/Genesis/actions/runs/48985167630)

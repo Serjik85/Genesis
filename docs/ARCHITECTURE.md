@@ -1,5 +1,18 @@
 # Architecture: implemented first vertical slice
 
+## Optional public deployment adapter (2026-12-12)
+
+`deploy/coolify` keeps the existing Core/web app and PostgreSQL on a deployment
+host; independent external clients retain their own models/private memory.
+An ingress-only gateway exposes existing anonymous public projections and bearer
+agent routes, denies public owner/admin/enrollment/execution routes, and applies
+aggregate limits without trusting forwarded client identities. Core remains the
+authority for every request, command, scope and global/owner/agent quota.
+New runtime DB roles have DML but no schema ownership/DDL. Explicit full restore,
+manual pinned migration and read-only public-release gate precede cutover.
+These are deployment settings, not domain/OS/hardware bindings or E features.
+See [runbook](COOLIFY_DEPLOYMENT.md); container/cloud acceptance is separately recorded.
+
 ## Cognitive Development extension to D (2026-12-12)
 
 [GCD](COGNITIVE_DEVELOPMENT.md) reuses private GCME records, revisions, source
