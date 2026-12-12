@@ -162,8 +162,10 @@ def test_standalone_nova_social_backup_retains_unknown_schema_and_receipts(tmp_p
     (app / "legacy_social.py").write_text("# synthetic standalone adapter\n")
     (app / "social_sdk").mkdir()
     (app / "social_sdk" / "adapter.py").write_text("# synthetic SDK\n")
+    registration = tmp_path / "private-registration.json"
+    registration.write_text('{"agent":{"api_key":"synthetic-only"}}')
     target = tmp_path / "backup"
-    backup(app, target, agent="Nova")
+    backup(app, target, agent="Nova", registration_file=registration)
     saved = json.loads((target / "backup.json").read_text())
     assert saved["social_journal"] == journal_fingerprint(social)
     assert saved["social_journal"] == journal_fingerprint(target / "social.sqlite3")
@@ -171,5 +173,7 @@ def test_standalone_nova_social_backup_retains_unknown_schema_and_receipts(tmp_p
         "legacy_social.py": hashlib.sha256((app / "legacy_social.py").read_bytes()).hexdigest(),
         "social_sdk/adapter.py": hashlib.sha256((app / "social_sdk" / "adapter.py").read_bytes()).hexdigest(),
     }
+    assert (target / "moltbook-registration.json").read_bytes() == registration.read_bytes()
+    assert saved["registration"]["sha256"] == hashlib.sha256(registration.read_bytes()).hexdigest()
     with closing(sqlite3.connect(target / "social.sqlite3")) as conn:
         assert conn.execute("SELECT outcome FROM receipts WHERE id='unknown-id'").fetchone()[0] == "unknown"

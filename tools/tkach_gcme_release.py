@@ -93,6 +93,7 @@ def build(repo, output, agent="Tkach"):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
     shutil.copy2(Path(__file__), output / "maintenance.py")
+    shutil.copy2(repo / "tools" / "migrate_social_journal.py", output / "migrate_social_journal.py")
     hashes = {p.relative_to(output).as_posix(): digest(p) for p in sorted(output.rglob("*")) if p.is_file()}
     sdk_hashes = {k: v for k, v in hashes.items() if k.startswith("_runtime/genesis_sdk/")}
     sdk_digest = hashlib.sha256(json.dumps(sdk_hashes, sort_keys=True).encode()).hexdigest()
@@ -108,7 +109,7 @@ def build(repo, output, agent="Tkach"):
     }
 
 
-def check(release, app=None, baseline=None, journal=None, social_journal=None):
+def check(release, app=None, baseline=None, journal=None, social_journal=None, registration_file=None):
     if baseline and not app:
         raise ValueError("A baseline comparison requires --app")
     if sys.version_info[:2] < (3, 13):
@@ -171,6 +172,10 @@ def check(release, app=None, baseline=None, journal=None, social_journal=None):
                 path = (app / name).resolve()
                 if not path.is_relative_to(app.resolve()) or digest(path) != expected:
                     raise ValueError("Standalone social source differs from stopped-agent backup")
+            if saved.get("registration"):
+                path = Path(registration_file) if registration_file else Path(saved["registration"]["source"])
+                if digest(path) != saved["registration"]["sha256"]:
+                    raise ValueError("Private social registration differs from stopped-agent backup")
     return {
         "python": sys.version.split()[0],
         "sqlite": sqlite3.sqlite_version,
@@ -180,7 +185,7 @@ def check(release, app=None, baseline=None, journal=None, social_journal=None):
     }
 
 
-def backup(app, output, journal=None, agent="Tkach", social_journal=None):
+def backup(app, output, journal=None, agent="Tkach", social_journal=None, registration_file=None):
     selected = files_for(agent)
     if output.exists() or output.resolve().is_relative_to(app.resolve()):
         raise ValueError("Use a new private backup directory outside the agent directory")
@@ -216,6 +221,13 @@ def backup(app, output, journal=None, agent="Tkach", social_journal=None):
         ):
             conn.backup(target)
         social_hash = journal_fingerprint(output / "social.sqlite3")
+    registration = None
+    if registration_file:
+        source_registration = Path(registration_file).resolve()
+        if not source_registration.is_file():
+            raise FileNotFoundError("Existing private registration file required")
+        shutil.copy2(source_registration, output / "moltbook-registration.json")
+        registration = {"source": str(source_registration), "sha256": digest(source_registration)}
     private_files = {}
     for name in (*selected, *PRIVATE):
         path = app / name
@@ -268,6 +280,7 @@ def backup(app, output, journal=None, agent="Tkach", social_journal=None):
                 "social_journal": social_hash,
                 "social_journal_path": str(social_path.resolve()),
                 "social_source_files": social_source_files,
+                "registration": registration,
             },
             indent=2,
         )
@@ -294,6 +307,7 @@ def main():
         "--journal", type=Path, help="Explicit custom/shared runtime journal; all writers must be stopped"
     )
     verify.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
+    verify.add_argument("--registration-file", type=Path, help="Existing private Moltbook registration JSON")
     save = sub.add_parser("backup")
     save.add_argument("--app", type=Path, required=True)
     save.add_argument("--output", type=Path, required=True)
@@ -302,13 +316,18 @@ def main():
         "--journal", type=Path, help="Explicit custom/shared runtime journal; never inferred from .env"
     )
     save.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
+    save.add_argument("--registration-file", type=Path, help="Existing private Moltbook registration JSON")
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.repo, args.output, args.agent)
     elif args.command == "check":
-        result = check(args.release, args.app, args.baseline, args.journal, args.social_journal)
+        result = check(
+            args.release, args.app, args.baseline, args.journal, args.social_journal, args.registration_file
+        )
     else:
-        result = backup(args.app, args.output, args.journal, args.agent, args.social_journal)
+        result = backup(
+            args.app, args.output, args.journal, args.agent, args.social_journal, args.registration_file
+        )
     print(json.dumps(result))
 
 

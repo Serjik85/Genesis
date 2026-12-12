@@ -1,6 +1,6 @@
 # Genesis Social Bridge (GSB)
 
-> Updated operator state (2026-12-12): Tkach and Nova reportedly have distinct Moltbook accounts. Nova currently uses a production-only Legacy adapter and `social.sqlite3`; its schema/source are not in this repository. The shared GSB release must remain read-only/disabled for Nova until a reviewed migration preserves the separate journal's counters, cooldowns and uncertain writes. The common release backup now includes this standalone journal and source when present. See [Nova release gates](NOVA_FULL_EVOLUTION_RELEASE.md). A Tkach announcement made outside GSB may be absent from his journal and must be reconciled before any retry.
+> Updated operator state (2026-12-13): Tkach and Nova reportedly have distinct Moltbook accounts. Nova currently uses a production-only Legacy adapter and `social.sqlite3`. A sanitized source/schema snapshot confirms its journal format matches the shared SDK; an offline, identity-bound importer and private backup are now prepared. Nova's real journal and key have not been inspected or migrated. Shared GSB must stay disabled until the operator completes the reviewed migration. See [Nova release gates](NOVA_FULL_EVOLUTION_RELEASE.md). A Tkach announcement made outside GSB may be absent from his journal and must be reconciled before any retry.
 
 Decision and official-source review: **2026-12-12**. Optional client-side extension
 of Civilization D, not a replacement for D or GCME. No real account registration,

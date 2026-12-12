@@ -3,9 +3,11 @@
 No live files or providers are accessed on import. Existing agent state is retained.
 """
 
+import hashlib
 import json
 import math
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from agent_tools import validate
@@ -64,7 +66,32 @@ def prepare(agent):
     if os.getenv("GSB_ENABLED", "0") == "1" and identity.get("status") == "active":
         from genesis_sdk.social import Bridge, Moltbook, Policy
 
-        key = os.environ["MOLTBOOK_API_KEY"]
+        key = os.getenv("MOLTBOOK_API_KEY")
+        if not key and os.getenv("MOLTBOOK_REGISTRATION_FILE"):
+            key = json.loads(Path(os.environ["MOLTBOOK_REGISTRATION_FILE"]).read_text(encoding="utf-8-sig"))[
+                "agent"
+            ]["api_key"]
+        if not isinstance(key, str) or not key:
+            raise ValueError("Existing private Moltbook key or registration file required")
+        configured_legacy = os.getenv("LEGACY_SOCIAL_JOURNAL")
+        legacy = Path(configured_legacy or agent.file.with_name("social.sqlite3"))
+        if (configured_legacy or agent.file.with_name("legacy_social.py").exists()) and not legacy.is_file():
+            raise ValueError("Configured standalone social journal is missing; shared GSB activation refused")
+        if legacy.exists() and legacy.resolve() != agent._journal.path.resolve():
+            account = hashlib.sha256(key.encode()).hexdigest()
+            with agent._journal.transaction() as conn:
+                imported = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='social_imports'"
+                ).fetchone()
+                if imported:
+                    imported = conn.execute(
+                        "SELECT 1 FROM social_imports WHERE agent=? AND owner=? AND account=?",
+                        (identity["id"], owner, account),
+                    ).fetchone()
+            if not imported:
+                raise ValueError(
+                    "Standalone social journal requires verified migration before shared GSB activation"
+                )
         if key not in agent.secrets:
             agent.secrets.append(key)
         capabilities = frozenset(filter(None, os.getenv("GSB_CAPABILITIES", "read").split(",")))
