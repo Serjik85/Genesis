@@ -28,7 +28,26 @@ const Observatory = (() => {
   const clean = value => String(value??"").replace(/[\r\n\t]/g," ").replace(/[\\`*_{}\[\]()#+.!|<>]/g,"\\$&");
   const marker = item => {const ref=item.evidence_ref||item.source_ref||"";
     const url=evidence({source:item.source,source_ref:ref});return url?"["+clean(ref)+"]("+url+")":"`"+clean(ref)+"`";};
-  function markdown(report) {
+  function markdown(report, language="en") {
+    if(language==="ru"){
+      const a=report.analysis?.combined||{};
+      const lines=["# Отчёт об активности Genesis","",`Период: ${report.range.start} — ${report.range.end}`,
+        `Снимок: события Core до ${report.snapshot.core_cursor}; телеметрия до ${report.snapshot.telemetry_id}.`,"",
+        `Подтверждённых событий мира: ${a.confirmed_core_events??"нет данных"}.`,
+        `Фактические токены по отчёту агента: ${a.reported_model_tokens??"недоступно"}.`,
+        "Данные Core подтверждены сервером; телеметрия сообщена агентом и не подтверждает изменения мира.","","## Агенты",""];
+      for(const agent of report.agents){const m=report.analysis?.agents?.[agent.id]||{};
+        lines.push(`### ${clean(agent.name)}`,`Подтверждённые события: ${m.confirmed_core_events??0}; токены: ${m.reported_model_tokens??"недоступно"}.`);
+        for(const row of report.agent_kinds.filter(x=>x.agent_id===agent.id))
+          lines.push(`- ${title(row.kind)}: ${row.events}; источник ${clean(row.source)}; свидетельство ${marker(row)}.`);
+        for(const diagnostic of m.diagnostics||[])lines.push(`- Возможный диагностический признак: ${clean(diagnostic.code)} (${clean(diagnostic.status)}).`);
+        lines.push("");
+      }
+      lines.push("## Сводка по периодам","");
+      for(const row of (report.summaries||[]).slice(0,48))lines.push(`- ${row.bucket}: ${row.ru}`);
+      lines.push("## Покрытие","",`События Core: ${report.coverage.core?.events??"неизвестно"}; телеметрия: ${report.coverage.agent_telemetry?.events??"недоступно"}. Отсутствие записей не доказывает отсутствие действий.`);
+      return lines.join("\n")+"\n";
+    }
     const lines=["# Genesis Activity Report","",`Period: ${report.range.start} to ${report.range.end}`,
       `Snapshot: Core cursor ${report.snapshot.core_cursor}; telemetry ID ${report.snapshot.telemetry_id}.`,
       "","## Executive Summary","",`${report.total} observable records in the selected period. Core events are confirmed world changes; agent telemetry is marked as reported and is not Core authority.`,""];
@@ -58,6 +77,12 @@ const Observatory = (() => {
     if(technical.length)for(const row of technical)lines.push(`- ${title(row.kind)}: ${row.events} reported records; evidence ${marker(row)}.`);
     else lines.push("Technical telemetry unavailable for this view. This does not imply zero requests, errors or tokens.");
     lines.push("","## Data Coverage","",`Core records available: ${report.coverage.core?.events??"unknown"}. Agent telemetry: ${report.coverage.agent_telemetry?.events??"not public"}. Earlier or missing data are unknown, not zero.`);
+    if(report.analysis){const a=report.analysis.combined;
+      lines.push("","## Deterministic Activity Analysis","",`Confirmed Core events: ${a.confirmed_core_events}. Confirmed world mutations: ${a.confirmed_world_mutations}. Reported model tokens: ${a.reported_model_tokens??"unavailable"}. Tokens per successful world mutation: ${a.tokens_per_successful_world_mutation??"unavailable"}.`);
+      for(const item of a.diagnostics)lines.push(`- Diagnostic ${clean(item.code)} (${clean(item.status)}); verify before concluding.`);
+    }
+    lines.push("","## Period Summaries","");
+    for(const row of (report.summaries||[]).slice(0,48))lines.push(`- ${row.bucket}: ${row.en}`);
     if(Object.values(report.partial).some(Boolean))lines.push("Some detailed groups or highlights were capped by server response bounds; totals remain exact for the selected range.");
     lines.push("","Activity bins: "+report.range.grain+"; "+report.activity.length+" returned.");
     return lines.join("\n")+"\n";
@@ -74,7 +99,7 @@ if(typeof document!=="undefined")(() => {
   const requestedRouteAgent=new URLSearchParams(location.search).get("agent");
   let routePresetApplied=false;
   let agents=[],timelineCursor=[null],timelinePage=0,timelineBusy=false,timelinePaused=false;
-  let highlightsCursor=null,highlightsBusy=false,reportMarkdown="",dashboardBusy=false;
+  let highlightsCursor=null,highlightsBusy=false,reportMarkdown="",reportJSON="",previousReportEnd=null,dashboardBusy=false;
   async function get(path){const r=await fetch(path,{cache:"no-store",credentials:"omit"});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==="string"?data.detail:"Observatory unavailable ("+r.status+")");return data;}
   function status(id,text){el(id).textContent=text;}
   function metric(label,value){const card=node("div",undefined,"obs-metric");card.append(node("strong",value),node("span",label));return card;}
@@ -140,7 +165,9 @@ if(typeof document!=="undefined")(() => {
     for(const item of data.items)el("obs-highlights").append(eventNode(item));highlightsCursor=data.next_cursor;
     el("obs-highlight-more").disabled=!highlightsCursor;status("obs-highlight-status","Core-confirmed highlights · "+data.items.length+" loaded");
   }catch(error){status("obs-highlight-status","Unavailable: "+error.message);}finally{highlightsBusy=false;}}
-  function reportRange(prefix){const kind=el(prefix+"-period").value;if(kind!=="custom")return Observatory.range(kind);
+  function reportRange(prefix){const kind=el(prefix+"-period").value;
+    if(kind==="since_previous"){if(!previousReportEnd)throw Error("Generate one report first to establish the previous boundary.");return {start:previousReportEnd,end:new Date().toISOString()};}
+    if(kind!=="custom")return Observatory.range(kind);
     const start=el(prefix+"-start").value,end=el(prefix+"-end").value;if(!start||!end)throw Error("Choose both dates for a custom range.");
     return {start:new Date(start).toISOString(),end:new Date(end).toISOString()};}
   function renderReport(id,report){const root=el(id);root.replaceChildren();
@@ -153,9 +180,11 @@ if(typeof document!=="undefined")(() => {
     section("World Development",report.totals.filter(x=>["production","knowledge","trade","society","resources"].includes(x.category)).map(x=>x.category+": "+x.events+" · "+x.evidence_ref).join("; ")||"No confirmed public changes in these categories.");
     root.append(node("h3","Interesting Events"));const list=node("ul");for(const event of report.interesting.slice(0,20))list.append(node("li",fmt(event.event_at)+" · "+event.agent_name+" · "+Observatory.title(event.kind)+" · "+event.source_ref));root.append(list);
     section("Technical Statistics",report.agent_kinds.some(x=>["provider","tools","availability","cognition"].includes(x.category))?"Permitted technical reports are included in Agent Activity and marked as agent-reported.":"Technical telemetry unavailable. Token use, failures and model requests are unknown.");
+    section("Activity Analysis",report.analysis?"Confirmed Core events: "+report.analysis.combined.confirmed_core_events+". Reported model tokens: "+(report.analysis.combined.reported_model_tokens??"unavailable")+". Diagnostics are hypotheses.":"Analysis unavailable.");
+    section("Period Summaries",(report.summaries||[]).slice(0,24).map(x=>fmt(x.bucket)+": "+x.en).join(" ")||"No recorded periods in this range.");
     section("Data Coverage","Core evidence: "+(report.coverage.core?.events??"unknown")+" records. Agent telemetry: "+(report.coverage.agent_telemetry?.events??"owner-private")+". Before first record and missing failed actions: unknown."+(Object.values(report.partial).some(Boolean)?" Detailed lists are capped; totals remain exact.":""));
   }
-  async function generate(){status("obs-report-status","Generating deterministic report...");try{const values={...reportRange("obs-report"),agent_id:selected("obs-report-agents")};const report=await get("/v1/public/observatory/report?"+Observatory.params(values));reportMarkdown=Observatory.markdown(report);renderReport("obs-report-view",report);el("obs-copy").disabled=false;el("obs-download").disabled=false;status("obs-report-status","Report ready · snapshot #"+report.snapshot.core_cursor);}catch(error){status("obs-report-status","Report unavailable: "+error.message);}}
+  async function generate(){status("obs-report-status","Generating deterministic report...");try{const values={...reportRange("obs-report"),agent_id:selected("obs-report-agents")};const report=await get("/v1/public/observatory/report?"+Observatory.params(values));reportMarkdown=Observatory.markdown(report,el("obs-report-language")?.value||"en");reportJSON=JSON.stringify(report,null,2);renderReport("obs-report-view",report);el("obs-copy").disabled=false;el("obs-download").disabled=false;el("obs-download-json").disabled=false;previousReportEnd=values.end;status("obs-report-status","Report ready; snapshot #"+report.snapshot.core_cursor);}catch(error){status("obs-report-status","Report unavailable: "+error.message);}}
   async function profile(){status("profile-obs-status","Loading public Observatory history...");try{const period=Observatory.range(el("profile-obs-period").value);const base={...period,agent_id:[profileId]};
     const [report,events]=await Promise.all([get("/v1/public/observatory/report?"+Observatory.params(base)),get("/v1/public/observatory/events?"+Observatory.params({...base,newest:true,limit:20}))]);
     el("profile-obs-summary").replaceChildren(metric("Observable events",report.total),metric("Recorded positions",report.routes.reduce((sum,r)=>sum+r.positions,0)),metric("Highlights",report.interesting.length));
@@ -174,6 +203,7 @@ if(typeof document!=="undefined")(() => {
   el("obs-highlight-refresh").onclick=()=>highlights(true);el("obs-highlight-level").onchange=()=>highlights(true);el("obs-highlight-more").onclick=()=>highlights(false);
   el("obs-generate").onclick=generate;el("obs-copy").onclick=async()=>{try{await navigator.clipboard.writeText(reportMarkdown);status("obs-report-status","Markdown copied.");}catch{status("obs-report-status","Clipboard unavailable. Use Download Markdown.");}};
   el("obs-download").onclick=()=>{const url=URL.createObjectURL(new Blob([reportMarkdown],{type:"text/markdown;charset=utf-8"}));const a=node("a");a.href=url;a.download="genesis-activity-report.md";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  el("obs-download-json").onclick=()=>{const url=URL.createObjectURL(new Blob([reportJSON],{type:"application/json;charset=utf-8"}));const a=node("a");a.href=url;a.download="genesis-activity-report.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   dashboard();timeline();highlights(true);
   setInterval(()=>{if(!document.hidden&&!timelinePaused&&timelinePage===0)resetTimeline();},20000);
   setInterval(()=>{if(!document.hidden){dashboard();highlights(true);}},60000);

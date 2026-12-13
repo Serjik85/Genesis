@@ -23,14 +23,10 @@ def test_strc_progressive_pages_survive_restart_and_expire_in_bounded_slots(tmp_
     assert page["next_offset"] == 1000 and '"x": 4' in page["text"]
     second = runtime.local("gcme_result_read", {"result_id": receipt["result_id"], "offset": 1000})
     assert second["result_id"] == receipt["result_id"]
-    for i in range(4):
+    for i in range(16):
         capture_result(store, {"items": [str(i)] * 500})
-    try:
-        runtime.local("gcme_result_read", {"result_id": receipt["result_id"]})
-    except ValueError as error:
-        assert "expired" in str(error)
-    else:
-        raise AssertionError("Old result must leave the bounded detail window")
+    expired = runtime.local("gcme_result_read", {"result_id": receipt["result_id"]})
+    assert expired["error"]["code"] == "result_expired"
 
 
 def test_per_agent_gcme_default_can_still_be_explicitly_rolled_back(monkeypatch):

@@ -91,10 +91,12 @@ class ToolCatalog:
             or any(not isinstance(n, str) or n not in self.schemas for n in names)
         ):
             raise ValueError("Load only names from the permitted catalog")
-        active = list(dict.fromkeys(names + self.active))[: self.max_active]
-        schemas = [self.schemas[n] for n in active]
-        if len(encoded(schemas)) > self.max_schema_bytes:
+        requested = list(dict.fromkeys(names))
+        if len(encoded([self.schemas[n] for n in requested])) > self.max_schema_bytes:
             raise ContextBudgetExceeded("Requested tool schemas exceed budget; load a smaller selection")
+        active = requested + [n for n in self.active if n not in requested]
+        while len(active) > self.max_active or len(encoded([self.schemas[n] for n in active])) > self.max_schema_bytes:
+            active.pop()
         self.active = active
         return {"loaded": names, "active": active, "schemas": [self.schemas[n] for n in names]}
 

@@ -29,3 +29,16 @@ test('public browser never stores or sends owner credentials and never injects u
   assert(script.includes('credentials:"omit"'));
   assert(!script.includes('Authorization:'));
 });
+
+test('activity analyzer presents bounded Russian summaries and JSON export controls',()=>{
+  const report={range:{start:'2026-01-01T00:00:00Z',end:'2026-01-01T01:00:00Z'},snapshot:{core_cursor:4,telemetry_id:0},
+    agents:[{id:'a',name:'Nova'}],agent_kinds:[],coverage:{core:{events:1},agent_telemetry:null},
+    analysis:{combined:{confirmed_core_events:1,reported_model_tokens:null},agents:{a:{confirmed_core_events:1,reported_model_tokens:null,diagnostics:[]}}}};
+  const russian=ui.markdown(report,'ru');
+  assert(russian.includes('Отчёт об активности Genesis'));
+  assert(russian.includes('недоступно'));
+  const page=fs.readFileSync('genesis/static/observer.html','utf8');
+  assert(page.includes('id="obs-report-language"'));
+  assert(page.includes('id="obs-download-json"'));
+  assert(page.includes('value="6">Last 6 hours'));
+});

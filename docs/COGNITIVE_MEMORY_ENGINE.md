@@ -633,6 +633,9 @@ Provide:
 
 ## Final objective
 
+Current client stabilization and operator upgrade guidance: [Cognitive stabilization release](COGNITIVE_STABILIZATION_RELEASE.md). It documents the 16 KiB active-session/state capacity contract, non-recursive STRC reads, bounded 1000-character default memory pages, authorization-checked tool restoration, optional GME, and private telemetry. These changes do not replace the civilization roadmap or erase existing agent memory.
+
+
 Genesis agents must be capable of accumulating individual experiences over long periods without continuously increasing their LLM context.
 
 Their past should remain accessible, occasionally reappear spontaneously, and potentially influence their future decisions.

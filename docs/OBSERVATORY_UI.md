@@ -104,6 +104,9 @@ the active world.
 
 ## Verification still required before production
 
+The Cognitive Stabilization candidate extends the existing Activity Report with deterministic Genesis Activity Analyzer metrics and diagnostic hypotheses. The owner endpoint supports cycle/hour/6-hour/24-hour/7-day/since-previous periods plus custom ranges; public reports remain Core-only. JSON and English/Russian Markdown exports are available in the existing observer/owner UI. See [the client release runbook](COGNITIVE_STABILIZATION_RELEASE.md). Agent telemetry remains opt-in and owner-private, with bounded local outbox delivery; missing metrics are reported as unavailable. Release/configuration fingerprints contain only hashes of non-secret inputs. Private goals are not projected to the public Observatory.
+
+
 Native AMD64 and ARM64 CI must both pass on the final commit; a local Windows
 PostgreSQL run is not native architecture proof. Browser desktop/mobile checks
 and gateway smoke must be recorded for the final candidate. Representative

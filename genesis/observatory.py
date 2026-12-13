@@ -43,6 +43,8 @@ TELEMETRY_KINDS = frozenset(
         "agent_online",
         "agent_offline",
         "cycle_completed",
+        "cycle_started",
+        "cycle_duration_ms",
         "cycle_deferred",
         "tool_searched",
         "tool_loaded",
@@ -50,6 +52,12 @@ TELEMETRY_KINDS = frozenset(
         "tool_failed",
         "message_read",
         "cognitive_state_updated",
+        "context_compacted",
+        "strc_created",
+        "strc_read",
+        "runtime_recovered",
+        "runtime_release",
+        "configuration_fingerprint",
         "possible_loop",
         "repeated_action",
         "provider_request",
@@ -98,8 +106,10 @@ def telemetry_class(kind):
         return "provider", "medium" if kind == "provider_error" else "routine"
     if kind in ("possible_loop", "repeated_action"):
         return "cognition", "medium"  # Diagnostic hypothesis, never established behavior.
-    if kind == "cognitive_state_updated":
+    if kind in ("cognitive_state_updated", "context_compacted", "strc_created", "strc_read"):
         return "cognition", "low"
+    if kind == "runtime_recovered":
+        return "availability", "medium"
     if kind == "message_read":
         return "interaction", "low"
     return "availability", "low" if kind == "agent_offline" else "routine"
@@ -399,14 +409,35 @@ def route_page(conn, selection, owner, after, limit):
     }
 
 
-def report_data(conn, selection, owner):
+def report_data(conn, selection, owner, *, period=None, since=None):
     """One read-only PostgreSQL snapshot; all claims retain Core/telemetry references."""
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    if period:
+        now = datetime.now(UTC)
+        durations = {"hour": 1, "six_hours": 6, "day": 24, "week": 168}
+        if period in durations:
+            selection = {**selection, "start": now - timedelta(hours=durations[period]), "end": now}
+        elif period == "cycle" and owner is not None:
+            latest = conn.execute(
+                "SELECT max(occurred_at) AS started FROM observatory_telemetry "
+                "WHERE owner_id=%s AND kind='cycle_started' "
+                "AND (%s::text[] IS NULL OR agent_id=ANY(%s::text[]))",
+                (owner, selection["agents"] or None, selection["agents"] or None),
+            ).fetchone()["started"]
+            if latest is None:
+                raise HTTPException(422, "No reported cycle start is available")
+            selection = {**selection, "start": latest, "end": now}
+        elif period == "since_previous" and owner is not None and since is not None:
+            if since.tzinfo is None:
+                raise HTTPException(422, "Since timestamp must include a timezone")
+            selection = {**selection, "start": since, "end": now}
+        else:
+            raise HTTPException(422, "Unsupported period or missing owner-authorized cycle/since timestamp")
     start, end = selection["start"], selection["end"]
-    if start is None or end is None or end - start > timedelta(days=366):
+    if start is None or end is None or start > end or end - start > timedelta(days=366):
         raise HTTPException(422, "Report requires start/end within 366 days")
     if owner is None and selection["source"] not in (None, "core"):
         raise HTTPException(403, "Agent and social telemetry is owner-private")
-    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
     core_head, telemetry_head = heads(conn)
     source, args = base_sql(owner is None, owner, core_head, telemetry_head)
     where, params = predicate(selection)
@@ -490,6 +521,13 @@ def report_data(conn, selection, owner):
         | {row["agent_id"] for row in routes}
         | {row["agent_id"] for row in interesting}
     )
+    owned_agents_partial = False
+    if owner is not None and not selection["agents"]:
+        owned = conn.execute(
+            "SELECT id FROM agents WHERE owner_id=%s ORDER BY id LIMIT 101", (owner,)
+        ).fetchall()
+        owned_agents_partial = len(owned) > 100
+        ids = sorted(set(ids) | {row["id"] for row in owned[:100]})
     if selection["agents"]:
         scoped = (
             "a.public AND a.status IN ('active','suspended') AND "
@@ -503,12 +541,27 @@ def report_data(conn, selection, owner):
             selected_args,
         ).fetchall()
         ids = sorted(set(ids) | {row["id"] for row in selected_rows})
+    owned_agents_partial = owned_agents_partial or len(ids) > 100
+    ids = ids[:100]
     names = {}
     if ids:
         names = {
             row["id"]: row["name"]
             for row in conn.execute("SELECT id,name FROM agents WHERE id=ANY(%s)", (ids,)).fetchall()
         }
+    analysis = analyze_activity(kinds[:500], ids, owner is not None, partial=len(kinds) > 500)
+    summaries = activity_summaries(buckets[:1200], private=owner is not None)
+    experiments = []
+    if owner is not None:
+        experiments = conn.execute(
+            "SELECT DISTINCT ON (agent_id,kind) agent_id,kind,reference,occurred_at "
+            "FROM observatory_telemetry WHERE owner_id=%s "
+            "AND kind IN ('runtime_release','configuration_fingerprint') "
+            "AND occurred_at BETWEEN %s AND %s "
+            "AND (%s::text[] IS NULL OR agent_id=ANY(%s::text[])) "
+            "ORDER BY agent_id,kind,occurred_at DESC,id DESC LIMIT 200",
+            (owner, start, end, selection["agents"] or None, selection["agents"] or None),
+        ).fetchall()
     return {
         "range": {"start": start, "end": end, "grain": grain},
         "snapshot": {"core_cursor": core_head, "telemetry_id": telemetry_head},
@@ -520,13 +573,121 @@ def report_data(conn, selection, owner):
         "activity": buckets[:1200],
         "routes": routes[:500],
         "partial": {
+            "agents": owned_agents_partial,
             "agent_kinds": len(kinds) > 500,
             "activity": len(buckets) > 1200,
             "routes": len(routes) > 500,
             "interesting": len(interesting) == 50,
         },
         "coverage": coverage(conn, owner),
+        "analysis": analysis,
+        "summaries": summaries,
+        "experiment_metadata": experiments,
         "provenance": "core_confirmed_or_agent_reported_as_marked",
+    }
+
+
+def analyze_activity(rows, agent_ids, private, *, partial=False):
+    """Deterministic, bounded diagnostics from already authorized report aggregates."""
+
+    def summarize(selected):
+        counts = {}
+        for row in selected:
+            key = row["kind"]
+            item = counts.setdefault(key, {"events": 0, "measured_total": 0, "source": row["source"]})
+            item["events"] += row["events"]
+            item["measured_total"] += row["measured_total"]
+        core = sum(row["events"] for row in selected if row["source"] == "core")
+        world_mutations = sum(
+            row["events"] for row in selected
+            if row["source"] == "core" and row.get("category") != "identity" and row.get("success") is not False
+        )
+        tokens = counts.get("model_tokens", {}).get("measured_total") if private else None
+        failures = counts.get("tool_failed", {}).get("events") if private else None
+        successes = counts.get("tool_called", {}).get("events") if private else None
+        reads = sum(counts.get(kind, {}).get("events", 0) for kind in ("strc_read", "tool_searched"))
+        diagnostics = []
+        if private and counts.get("possible_loop", {}).get("events", 0):
+            diagnostics.append({"code": "possible_repetition", "status": "hypothesis"})
+        if private and counts.get("runtime_recovered", {}).get("events", 0):
+            diagnostics.append({"code": "runtime_recovery_reported", "status": "agent_reported"})
+        if private and reads > max(10, core * 3):
+            diagnostics.append({"code": "high_read_overhead", "status": "hypothesis"})
+        if private and tokens is not None and core == 0 and tokens > 10000:
+            diagnostics.append({"code": "tokens_without_confirmed_world_events", "status": "hypothesis"})
+        return {
+            "confirmed_core_events": core,
+            "confirmed_world_mutations": world_mutations,
+            "reported_model_tokens": tokens,
+            "tokens_per_confirmed_core_event": round(tokens / core, 2) if tokens is not None and core else None,
+            "tokens_per_successful_world_mutation": round(tokens / world_mutations, 2) if tokens is not None and world_mutations else None,
+            "reported_successful_tools": successes,
+            "reported_failed_tools": failures,
+            "reported_result_reads": counts.get("strc_read", {}).get("events") if private else None,
+            "reported_result_creations": counts.get("strc_created", {}).get("events") if private else None,
+            "reported_context_compactions": counts.get("context_compacted", {}).get("events") if private else None,
+            "reported_cycles_completed": counts.get("cycle_completed", {}).get("events") if private else None,
+            "reported_cycle_duration_ms": counts.get("cycle_duration_ms", {}).get("measured_total") if private else None,
+            "diagnostics": diagnostics,
+            "metrics_partial": partial,
+        }
+
+    return {
+        "combined": summarize(rows),
+        "agents": {key: summarize([row for row in rows if row["agent_id"] == key]) for key in agent_ids[:100]},
+        "private_telemetry_available": private,
+        "explicit_private_goals": "unavailable_from_telemetry",
+        "interpretation": "diagnostics_are_hypotheses_not_hidden_agent_intentions",
+    }
+
+
+def activity_summaries(buckets, *, private=True):
+    """Bounded hourly/daily text derived only from source-labelled counts."""
+    grouped = {}
+    for row in buckets:
+        key = row["bucket"]
+        counts = grouped.setdefault(key, {"core": 0, "agent_telemetry": 0, "external_social": 0})
+        counts[row["source"]] += row["events"]
+    return [
+        {
+            "bucket": key,
+            "counts": counts if private else {"core": counts["core"], "agent_telemetry": None, "external_social": None},
+            "en": f"{counts['core']} confirmed Core events; " +
+                  (f"{counts['agent_telemetry']} agent-reported and {counts['external_social']} external social records." if private else "private telemetry unavailable."),
+            "ru": f"{counts['core']} подтверждённых событий Core; " +
+                  (f"{counts['agent_telemetry']} сообщений агентов и {counts['external_social']} внешних социальных записей." if private else "приватная телеметрия недоступна."),
+        }
+        for key, counts in sorted(grouped.items())
+    ]
+
+
+def compare_activity(first, second):
+    """Explicit period deltas, with unavailable metrics left unknown."""
+    keys = (
+        "confirmed_core_events", "confirmed_world_mutations", "reported_model_tokens",
+        "reported_successful_tools", "reported_failed_tools", "reported_result_reads",
+        "reported_context_compactions", "reported_cycles_completed",
+    )
+
+    def diff(before, after):
+        return {
+            key: after[key] - before[key]
+            if type(before.get(key)) in (int, float) and type(after.get(key)) in (int, float)
+            else None
+            for key in keys
+        }
+
+    first_agents = first["analysis"]["agents"]
+    second_agents = second["analysis"]["agents"]
+    return {
+        "first": first,
+        "second": second,
+        "delta": diff(first["analysis"]["combined"], second["analysis"]["combined"]),
+        "agents": {
+            key: diff(first_agents[key], second_agents[key])
+            for key in first_agents.keys() & second_agents.keys()
+        },
+        "comparison_is_observational": True,
     }
 
 
@@ -735,7 +896,30 @@ def install(app):
             return report_data(conn, selection, None)
 
     @app.get("/v1/owner/observatory/report", dependencies=secured)
-    def owner_report(request: Request, selection: Selection):
+    def owner_report(
+        request: Request,
+        selection: Selection,
+        period: Literal["hour", "six_hours", "day", "week", "cycle", "since_previous"] | None = None,
+        since: datetime | None = None,
+    ):
         owner = owner_id(request)
         with app.state.db.transaction() as conn:
-            return report_data(conn, selection, owner)
+            return report_data(conn, selection, owner, period=period, since=since)
+
+    @app.get("/v1/owner/observatory/comparison", dependencies=secured)
+    def owner_comparison(
+        request: Request,
+        first_start: datetime,
+        first_end: datetime,
+        second_start: datetime,
+        second_end: datetime,
+        agent_id: Annotated[list[str] | None, Query()] = None,
+    ):
+        owner = owner_id(request)
+        first_selection = filters(start=first_start, end=first_end, agent_id=agent_id)
+        second_selection = filters(start=second_start, end=second_end, agent_id=agent_id)
+        with app.state.db.transaction() as conn:
+            first = report_data(conn, first_selection, owner)
+        with app.state.db.transaction() as conn:
+            second = report_data(conn, second_selection, owner)
+        return compare_activity(first, second)

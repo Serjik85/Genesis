@@ -41,6 +41,8 @@ SCHEMA = (
     "CREATE INDEX memory_consolidation ON memories(kind,consolidation,id)",
 )
 
+MAX_STATE_BYTES = 16384
+
 
 class MemoryStorage(Protocol):
     agent_id: str
@@ -460,7 +462,7 @@ class LocalMemoryStore:
             raise ValueError("Invalid state key")
         safe_data(value, self.secrets)
         raw = encoded(value).decode()
-        if len(raw.encode()) > 16384:
+        if len(raw.encode()) > MAX_STATE_BYTES:
             raise CapacityError("Working state exceeds 16 KiB")
         old = conn.execute("SELECT value,version FROM states WHERE key=?", (key,)).fetchone()
         version = old[1] if old else 0

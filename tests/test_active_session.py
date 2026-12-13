@@ -106,3 +106,21 @@ def test_independent_active_sessions_never_cross_agent_ids(tmp_path):
     session.record({"content": "Nova decision"}, [], [])
     with pytest.raises(OwnershipError):
         ActiveSession(LocalMemoryStore(path, "tkach-id")).groups()
+
+
+def test_oversized_unicode_provider_group_is_compacted_before_store(tmp_path):
+    store = LocalMemoryStore(tmp_path / "oversize.sqlite3", "nova-id")
+    session = ActiveSession(store, max_bytes=15000, max_groups=16)
+    calls = [_call("world_move", "a"), _call("world_gather", "b")]
+    calls[0]["function"]["arguments"] = json.dumps({"note": "界" * 8000})
+    result = session.record({"content": "発見" * 8000}, calls, [{"data": "🌍" * 8000}] * 2)
+    assert result["kept"] == 1
+    stored = ActiveSession(LocalMemoryStore(store.path, "nova-id"), max_bytes=15000).groups()
+    assert [message["tool_call_id"] for message in stored[0][1:]] == ["a", "b"]
+    assert len(json.dumps(stored, ensure_ascii=False).encode()) <= 15000
+
+
+def test_session_contract_rejects_storage_overflow(tmp_path):
+    store = LocalMemoryStore(tmp_path / "limit.sqlite3", "nova-id")
+    with pytest.raises(ValueError, match="persistent state capacity"):
+        ActiveSession(store, max_bytes=24000)

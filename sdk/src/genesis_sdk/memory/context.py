@@ -22,6 +22,15 @@ RULES = (
     "Discover permitted tools on demand; no profession, personality or objective is assigned."
 )
 
+MOTIVATION = (
+    "Consider what you personally want to achieve beyond the next action. Curiosity, discovery, "
+    "creativity, cooperation, knowledge, infrastructure and lasting creations are possibilities, "
+    "never obligations. Retain only self-chosen goals in existing working memory. Ground progress "
+    "in confirmed world results. Repeated failures may warrant reflection or a different strategy. "
+    "You may revise, postpone or abandon any goal, or remain inactive. Do not invent achievements "
+    "or create goals merely to satisfy these suggestions."
+)
+
 
 @dataclass(frozen=True)
 class ContextBudget:
@@ -76,8 +85,9 @@ def provider_usage(usage):
 
 
 class ContextBuilder:
-    def __init__(self, budget=None, tokenizer=None):
+    def __init__(self, budget=None, tokenizer=None, *, motivation=False):
         self.budget, self.tokenizer = budget or ContextBudget(), tokenizer
+        self.motivation = motivation
 
     def build(
         self,
@@ -111,7 +121,7 @@ class ContextBuilder:
 
         def pack():
             return [
-                {"role": "system", "content": RULES},
+                {"role": "system", "content": RULES + (" " + MOTIVATION if self.motivation else "")},
                 {"role": "user", "content": encoded(payload).decode()},
             ] + [message for group in active for message in group]
 

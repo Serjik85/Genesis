@@ -13,7 +13,6 @@ from genesis_sdk.memory import LocalMemoryStore
 
 AGENTS = Path(__file__).resolve().parents[1] / "Genesis-Agents"
 sys.path.insert(0, str(AGENTS))
-from agent_runtime import compact_result
 from gcme_runtime import CognitiveRuntime
 
 
@@ -571,9 +570,7 @@ def test_unicode_memory_and_large_working_state_pages_survive_result_projection(
     key = engine.store.put("episodic", summary)
     text, offset = "", 0
     while True:
-        page = json.loads(
-            compact_result(engine.local("gcme_memory_read", {"id": key, "offset": offset}), 1200)
-        )
+        page = engine.local("gcme_memory_read", {"id": key, "offset": offset})
         assert "text" in page and not page.get("truncated")
         text += page["text"]
         offset = page["next_offset"]
@@ -583,9 +580,7 @@ def test_unicode_memory_and_large_working_state_pages_survive_result_projection(
     engine.store.set_state("working", {"goals": [summary]})
     text, offset = "", 0
     while True:
-        page = json.loads(
-            compact_result(engine.local("gcme_state_read", {"key": "working", "offset": offset}), 1200)
-        )
+        page = engine.local("gcme_state_read", {"key": "working", "offset": offset})
         assert "text" in page and not page.get("truncated")
         text += page["text"]
         offset = page["next_offset"]

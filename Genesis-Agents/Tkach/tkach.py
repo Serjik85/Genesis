@@ -452,6 +452,18 @@ def main():
                 time.sleep(delay)
                 continue
 
+            except RuntimeError as error:
+                from agent_session import record_observatory, recoverable_storage_capacity
+
+                if not recoverable_storage_capacity(error):
+                    raise
+                agent.log("GCME capacity reached; cycle deferred for operator review")
+                record_observatory(agent, "runtime_recovered", reference="CapacityError")
+                if not args.continuous:
+                    break
+                time.sleep(interval)
+                continue
+
             if not args.continuous:
                 break
 

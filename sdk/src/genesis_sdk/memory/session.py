@@ -4,10 +4,13 @@ import json
 
 from .migration import sanitize
 from .model import encoded
+from .store import MAX_STATE_BYTES
 
 
 class ActiveSession:
     def __init__(self, store, *, max_bytes=12000, max_groups=8):
+        if not 1024 <= max_bytes <= MAX_STATE_BYTES or not 1 <= max_groups <= 64:
+            raise ValueError("Active session limits must fit the persistent state capacity")
         self.store = store
         self.max_bytes = max_bytes
         self.max_groups = max_groups
@@ -70,7 +73,7 @@ class ActiveSession:
             )
         if not self.valid(group):
             raise ValueError("Unmatched provider tool-call group")
-        if len(encoded(group)) > self.max_bytes:
+        if len(encoded([group])) > self.max_bytes:
             # Keep every tool-call ID and adjacency while reducing historical output bodies.
             for message in group[1:]:
                 receipt = json.loads(message["content"])
@@ -84,6 +87,20 @@ class ActiveSession:
                     ensure_ascii=False,
                     separators=(",", ":"),
                 )
+        if len(encoded([group])) > self.max_bytes:
+            # Keep provider adjacency and IDs even when one response alone is huge.
+            # Historical arguments are not replayed; mutation receipts live separately.
+            assistant["content"] = "[historical assistant content compacted]"
+            for call in assistant.get("tool_calls", []):
+                function = call.get("function")
+                if isinstance(function, dict):
+                    function["arguments"] = "{}"
+            for message in group[1:]:
+                message["content"] = '{"historical_result_compacted":true}'
+        if len(encoded([group])) > self.max_bytes:
+            # An unusually large provider batch cannot be represented safely.
+            # The completed action receipts remain in the durable memory/journal.
+            return {"kept": len(self.groups()), "compacted": 0, "oversized_group_omitted": True}
         groups = self.groups()
         groups.append(group)
         removed = 0
