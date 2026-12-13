@@ -102,11 +102,26 @@ def test_activity_analyzer_separates_confirmed_events_from_private_telemetry():
         {"agent_id": agent, "kind": "civilization.moved", "source": "core", "events": 2, "measured_total": 0},
         {"agent_id": agent, "kind": "model_tokens", "source": "agent_telemetry", "events": 1, "measured_total": 500},
         {"agent_id": agent, "kind": "possible_loop", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+        {"agent_id": agent, "kind": "cycle_started", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+        {"agent_id": agent, "kind": "cycle_completed", "source": "agent_telemetry", "events": 1, "measured_total": 0},
     ]
     private = analyze_activity(rows, [agent], True)["agents"][agent]
     assert private["confirmed_core_events"] == 2
     assert private["tokens_per_confirmed_core_event"] == 250
     assert private["tokens_per_successful_world_mutation"] == 250
+    assert private["efficiency_coverage"] == "comparable"
+    incomplete = analyze_activity(rows[:3], [agent], True)["agents"][agent]
+    assert incomplete["efficiency_coverage"] == "insufficient"
+    assert incomplete["tokens_per_successful_world_mutation"] is None
+    split = [
+        {"agent_id": "b" * 32, "kind": "civilization.moved", "source": "core", "events": 1, "measured_total": 0},
+        {"agent_id": agent, "kind": "model_tokens", "source": "agent_telemetry", "events": 1, "measured_total": 500},
+        {"agent_id": agent, "kind": "cycle_started", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+        {"agent_id": agent, "kind": "cycle_completed", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+    ]
+    combined = analyze_activity(split, [agent, "b" * 32], True)["combined"]
+    assert combined["efficiency_coverage"] == "insufficient"
+    assert combined["tokens_per_successful_world_mutation"] is None
     assert private["diagnostics"] == [{"code": "possible_repetition", "status": "hypothesis"}]
     public = analyze_activity(rows[:1], [agent], False)["agents"][agent]
     assert public["reported_model_tokens"] is None
@@ -142,3 +157,24 @@ def test_period_comparison_keeps_missing_private_metrics_unknown():
     compared = compare_activity(before, after)
     assert compared["delta"]["confirmed_core_events"] == 3
     assert compared["delta"]["reported_model_tokens"] is None
+    assert compared["efficiency_comparable"] is False
+
+
+def test_efficiency_comparison_requires_equal_periods_and_matching_coverage():
+    from datetime import UTC, datetime, timedelta
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    def sample(begin, end, coverage="comparable"):
+        metrics = {"confirmed_core_events": 2, "reported_model_tokens": 500,
+                   "efficiency_coverage": coverage, "tokens_per_successful_world_mutation": 250}
+        return {"range": {"start": begin, "end": end}, "agents": [{"id": "a"}],
+                "analysis": {"combined": metrics, "agents": {"a": metrics}}, "partial": {"agent_kinds": False}}
+
+    first = sample(start, start + timedelta(hours=1))
+    second = sample(start + timedelta(hours=1), start + timedelta(hours=2))
+    assert compare_activity(first, second)["efficiency_comparable"] is True
+    second["range"]["end"] += timedelta(minutes=1)
+    assert compare_activity(first, second)["efficiency_comparable"] is False
+    second["range"]["end"] -= timedelta(minutes=1)
+    second["analysis"]["combined"]["efficiency_coverage"] = "insufficient"
+    assert compare_activity(first, second)["efficiency_comparable"] is False

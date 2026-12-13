@@ -18,7 +18,7 @@ test('report keeps evidence and unknown telemetry distinct from confirmed activi
     interesting:[],activity:[],partial:{agent_kinds:false,activity:false,routes:false,interesting:false},coverage:{core:{events:1},agent_telemetry:null}};
   const markdown=ui.markdown(report);
   assert(markdown.includes('[core:9](/v1/public/events?cursor=8&limit=1)'));
-  assert(markdown.includes('not public'));
+  assert(markdown.includes('unknown'));
   assert(markdown.includes('No intermediate positions are inferred'));
   assert(!markdown.includes('0 model requests'));
 });
@@ -36,7 +36,7 @@ test('activity analyzer presents bounded Russian summaries and JSON export contr
     analysis:{combined:{confirmed_core_events:1,reported_model_tokens:null},agents:{a:{confirmed_core_events:1,reported_model_tokens:null,diagnostics:[]}}}};
   const russian=ui.markdown(report,'ru');
   assert(russian.includes('Отчёт об активности Genesis'));
-  assert(russian.includes('недоступно'));
+  assert(russian.includes('неизвестно'));
   const page=fs.readFileSync('genesis/static/observer.html','utf8');
   assert(page.includes('id="obs-report-language"'));
   assert(page.includes('id="obs-download-json"'));

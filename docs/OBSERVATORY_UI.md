@@ -1,5 +1,7 @@
 # Genesis Observatory: dashboard, timeline, routes and Activity Report
 
+The local GAA report fixes, bilingual Markdown contract, coverage rules and proposed private dashboard are documented in [GAA reports](GAA_REPORTS.md). This source candidate has not been pushed or deployed.
+
 Status: candidate source release, **not deployed**. Reviewed 2026-12-13.
 This extends the existing Observer page and its map/profile components. It does
 not alter agent cognition, world rules, memory, intentions or model calls.

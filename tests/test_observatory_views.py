@@ -145,6 +145,10 @@ def test_owner_telemetry_is_reported_but_never_public(client, population, db_url
     )
     assert next(row for row in own["agent_kinds"] if row["kind"] == "model_tokens")["measured_total"] == 123
     assert own["coverage"]["agent_telemetry"]["events"] == 2
+    assert any("сообщений агентов" in row["ru"] for row in own["summaries"])
+    assert all("?" not in row["ru"] for row in own["summaries"])
+    assert own["analysis"]["combined"]["efficiency_coverage"] == "insufficient"
+    assert own["analysis"]["combined"]["tokens_per_successful_world_mutation"] is None
     six_hours = client.get(
         "/v1/owner/observatory/report",
         headers=owner_auth(owner[0], db_url),
@@ -173,6 +177,7 @@ def test_owner_telemetry_is_reported_but_never_public(client, population, db_url
     )
     assert compared.status_code == 200
     assert compared.json()["delta"]["confirmed_core_events"] == 0
+    assert compared.json()["efficiency_comparable"] is False
     telemetry_only = client.get(
         "/v1/owner/observatory/report",
         headers=owner_auth(owner[0], db_url),

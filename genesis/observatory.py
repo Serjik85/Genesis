@@ -603,6 +603,12 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             if row["source"] == "core" and row.get("category") != "identity" and row.get("success") is not False
         )
         tokens = counts.get("model_tokens", {}).get("measured_total") if private else None
+        efficiency_coverage = (
+            "comparable" if private and not partial and tokens is not None and world_mutations
+            and counts.get("cycle_started", {}).get("events", 0)
+            and counts.get("cycle_completed", {}).get("events", 0)
+            else "insufficient"
+        )
         failures = counts.get("tool_failed", {}).get("events") if private else None
         successes = counts.get("tool_called", {}).get("events") if private else None
         reads = sum(counts.get(kind, {}).get("events", 0) for kind in ("strc_read", "tool_searched"))
@@ -619,8 +625,9 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             "confirmed_core_events": core,
             "confirmed_world_mutations": world_mutations,
             "reported_model_tokens": tokens,
-            "tokens_per_confirmed_core_event": round(tokens / core, 2) if tokens is not None and core else None,
-            "tokens_per_successful_world_mutation": round(tokens / world_mutations, 2) if tokens is not None and world_mutations else None,
+            "tokens_per_confirmed_core_event": round(tokens / core, 2) if efficiency_coverage == "comparable" and core else None,
+            "tokens_per_successful_world_mutation": round(tokens / world_mutations, 2) if efficiency_coverage == "comparable" else None,
+            "efficiency_coverage": efficiency_coverage,
             "reported_successful_tools": successes,
             "reported_failed_tools": failures,
             "reported_result_reads": counts.get("strc_read", {}).get("events") if private else None,
@@ -632,9 +639,16 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             "metrics_partial": partial,
         }
 
+    agents = {key: summarize([row for row in rows if row["agent_id"] == key]) for key in agent_ids[:100]}
+    combined = summarize(rows)
+    if private and any(item["efficiency_coverage"] != "comparable" for item in agents.values()):
+        # Never combine one agent's Core mutations with another agent's token report.
+        combined["efficiency_coverage"] = "insufficient"
+        combined["tokens_per_confirmed_core_event"] = None
+        combined["tokens_per_successful_world_mutation"] = None
     return {
-        "combined": summarize(rows),
-        "agents": {key: summarize([row for row in rows if row["agent_id"] == key]) for key in agent_ids[:100]},
+        "combined": combined,
+        "agents": agents,
         "private_telemetry_available": private,
         "explicit_private_goals": "unavailable_from_telemetry",
         "interpretation": "diagnostics_are_hypotheses_not_hidden_agent_intentions",
@@ -679,6 +693,18 @@ def compare_activity(first, second):
 
     first_agents = first["analysis"]["agents"]
     second_agents = second["analysis"]["agents"]
+    first_range, second_range = first.get("range"), second.get("range")
+    same_duration = bool(
+        first_range and second_range
+        and first_range["end"] - first_range["start"] == second_range["end"] - second_range["start"]
+    )
+    same_agents = {row["id"] for row in first.get("agents", [])} == {row["id"] for row in second.get("agents", [])}
+    efficiency_comparable = bool(
+        same_duration and same_agents
+        and first["analysis"]["combined"].get("efficiency_coverage") == "comparable"
+        and second["analysis"]["combined"].get("efficiency_coverage") == "comparable"
+        and not any(first.get("partial", {}).values()) and not any(second.get("partial", {}).values())
+    )
     return {
         "first": first,
         "second": second,
@@ -688,6 +714,7 @@ def compare_activity(first, second):
             for key in first_agents.keys() & second_agents.keys()
         },
         "comparison_is_observational": True,
+        "efficiency_comparable": efficiency_comparable,
     }
 
 
