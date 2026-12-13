@@ -3,7 +3,7 @@
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBearer
 from psycopg import Error as DatabaseError
 from psycopg.types.json import Jsonb
-from pydantic import StrictInt, ValidationError
+from pydantic import Field, StrictInt, ValidationError
 
 from genesis import world
 from genesis.config import HARD_BODY_BYTES, SCOPES, Limits, Policy, Settings
@@ -26,6 +26,7 @@ from genesis.schemas import (
     EventPage,
     HeartbeatInput,
     HeartbeatResponse,
+    Input,
     MessageInput,
     NamespaceInput,
     ObjectInput,
@@ -46,6 +47,12 @@ from genesis.security import (
 )
 
 STATIC = Path(__file__).parent / "static"
+
+
+class OwnerRecoveryRequest(Input):
+    mode: Literal["enrollment", "password"]
+    confirm_owner_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    confirm: Literal[True]
 
 
 class BodyLimit:
@@ -523,7 +530,8 @@ def install_admin(app):
                 "offset": offset,
                 "limit": limit,
                 "owners": conn.execute(
-                    "SELECT * FROM owners ORDER BY id LIMIT %s OFFSET %s", (limit, offset)
+                    "SELECT o.*,EXISTS(SELECT 1 FROM owner_accounts a WHERE a.owner_id=o.id) AS has_account "
+                    "FROM owners o ORDER BY o.id LIMIT %s OFFSET %s", (limit, offset)
                 ).fetchall(),
                 "agents": conn.execute(
                     "SELECT * FROM agents ORDER BY id LIMIT %s OFFSET %s", (limit, offset)
@@ -580,6 +588,48 @@ def install_admin(app):
             credential = issue(conn, "owner", key, scopes=["agents:enroll"])
             audit(conn, who.credential, "owner.create", key, None, {"name": data.name, "status": "active"})
             return {"id": key, **credential}
+
+    @app.post("/admin/api/owners/{owner}/recovery", dependencies=admin_security)
+    def owner_recovery(owner: str, request: Request, data: OwnerRecoveryRequest):
+        with access(request, "admin") as (conn, _, who):
+            if data.confirm_owner_id != owner:
+                raise HTTPException(409, "Confirmed Owner ID does not match the recovery target")
+            target = conn.execute(
+                "SELECT id,name,status FROM owners WHERE id=%s FOR UPDATE", (owner,)
+            ).fetchone()
+            if not target:
+                raise HTTPException(404, "Owner not found")
+            if target["status"] != "active":
+                raise HTTPException(409, "Suspended owner must be reviewed before recovery")
+            account = conn.execute(
+                "SELECT 1 FROM owner_accounts WHERE owner_id=%s", (owner,)
+            ).fetchone()
+            if bool(account) != (data.mode == "password"):
+                raise HTTPException(409, "Recovery mode does not match current account state")
+            scope = "owner:recover-password" if account else "owner:recover-enrollment"
+            conn.execute(
+                "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' "
+                "AND NOT revoked AND scopes @> %s::jsonb",
+                (owner, Jsonb([scope])),
+            )
+            # A replacement enrollment supersedes any lost initial enrollment key.
+            if not account:
+                conn.execute(
+                    "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' "
+                    "AND NOT revoked AND scopes @> %s::jsonb",
+                    (owner, Jsonb(["agents:enroll"])),
+                )
+            credential = issue(conn, "owner", owner, scopes=[scope])
+            expiry = conn.execute(
+                "UPDATE credentials SET expires_at=now()+interval '15 minutes' "
+                "WHERE id=%s RETURNING expires_at",
+                (credential["credential_id"],),
+            ).fetchone()["expires_at"]
+            audit(
+                conn, who.credential, "owner.recovery_issued", owner, None,
+                {"mode": data.mode, "credential_id": credential["credential_id"], "expires_at": expiry.isoformat()},
+            )
+            return {"owner_id": owner, "mode": data.mode, "expires_at": expiry, **credential}
 
     @app.post("/admin/api/agents", dependencies=admin_security, response_model=EnrollmentResponse)
     def operator_enroll(request: Request, data: OperatorEnrollment):

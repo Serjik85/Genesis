@@ -54,6 +54,10 @@ class DisableInput(Input):
     disabled: bool
 
 
+class PasswordRecoveryInput(Input):
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
 def password_hash(password, salt=None):
     salt = salt or secrets.token_hex(16)
     value = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1, maxmem=33554432)
@@ -91,6 +95,16 @@ def owner_session(conn, owner):
     result = issue(conn, "owner", owner, scopes=["owner:manage", "agents:enroll"])
     conn.execute("UPDATE credentials SET expires_at=%s WHERE id=%s", (expires, result["credential_id"]))
     return {"owner_id": owner, "expires_at": expires, **result}
+
+
+def active_recovery(conn, owner, credential, scope):
+    row = conn.execute(
+        "SELECT revoked,expires_at,scopes,expires_at>now() AS unexpired "
+        "FROM credentials WHERE id=%s AND owner_id=%s AND role='owner' FOR UPDATE",
+        (credential, owner),
+    ).fetchone()
+    if not row or row["revoked"] or row["expires_at"] is None or not row["unexpired"] or scope not in row["scopes"]:
+        raise HTTPException(401, "Recovery credential expired or already used")
 
 
 def own_agent(conn, owner, agent):
@@ -299,7 +313,12 @@ def install_portal(app):
 
     @app.post("/v1/owner/claim", dependencies=secured)
     def claim(request: Request, data: AccountInput):
-        with access(request, "owner", "agents:enroll", mutation=True) as (conn, policy, who):
+        with access(request, "owner", mutation=True) as (conn, policy, who):
+            recovery = "owner:recover-enrollment" in who.scopes
+            if not recovery and "agents:enroll" not in who.scopes:
+                raise HTTPException(403, "Owner enrollment credential required")
+            if recovery:
+                active_recovery(conn, who.owner, who.credential, "owner:recover-enrollment")
             if conn.execute(
                 "SELECT 1 FROM owner_accounts WHERE owner_id=%s OR handle=%s",
                 (who.owner, data.handle.lower()),
@@ -310,7 +329,33 @@ def install_portal(app):
                 "INSERT INTO owner_accounts(owner_id,handle,password_hash) VALUES(%s,%s,%s)",
                 (who.owner, data.handle.lower(), password_hash(data.password.get_secret_value())),
             )
-            audit(conn, who.credential, "owner.account_claim", who.owner, None, {"account_created": True})
+            revoked = conn.execute(
+                "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' AND NOT revoked RETURNING id",
+                (who.owner,),
+            ).fetchall()
+            audit(conn, who.credential, "owner.account_claim", who.owner, None,
+                  {"account_created": True, "recovery": recovery, "owner_credentials_revoked": len(revoked)})
+            return owner_session(conn, who.owner)
+
+    @app.post("/v1/owner/recover-password", dependencies=secured)
+    def recover_password(request: Request, data: PasswordRecoveryInput):
+        with access(request, "owner", "owner:recover-password", mutation=True) as (conn, _, who):
+            account = conn.execute(
+                "SELECT owner_id FROM owner_accounts WHERE owner_id=%s FOR UPDATE", (who.owner,)
+            ).fetchone()
+            if not account:
+                raise HTTPException(409, "Owner account no longer exists")
+            active_recovery(conn, who.owner, who.credential, "owner:recover-password")
+            conn.execute(
+                "UPDATE owner_accounts SET password_hash=%s WHERE owner_id=%s",
+                (password_hash(data.password.get_secret_value()), who.owner),
+            )
+            revoked = conn.execute(
+                "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' AND NOT revoked RETURNING id",
+                (who.owner,),
+            ).fetchall()
+            audit(conn, who.credential, "owner.password_recovered", who.owner, None,
+                  {"owner_credentials_revoked": len(revoked), "password_changed": True})
             return owner_session(conn, who.owner)
 
     @app.get("/v1/owner/agents/{agent}/activity", dependencies=secured)

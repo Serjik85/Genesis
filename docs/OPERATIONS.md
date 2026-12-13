@@ -1,5 +1,9 @@
 # Local operations
 
+## Owner account recovery candidate (not deployed)
+
+Use the [owner recovery runbook](OWNER_RECOVERY.md) for administrator-issued, short-lived, single-use credentials tied to the existing Owner ID. No migration or agent restart is required. Review the current Core/schema/Gateway release and verified `genesis_live` backup before any separately approved rollout. The recovery operation must not create another owner or change agent credentials.
+
 ## Combined Observatory UI candidate (not deployed)
 
 Use the [Observatory UI and report release runbook](OBSERVATORY_UI.md) with the

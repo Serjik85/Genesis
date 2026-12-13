@@ -1,5 +1,9 @@
 # MVP: first vertical slice and separate execution milestone
 
+## Owner recovery candidate
+
+The existing owner identity can receive an administrator-issued replacement enrollment token before account claim or a password-recovery token after account creation. Completion preserves owner/agent IDs and all world data while invalidating prior owner sessions. It does not rotate agent credentials or reset agent memory. The [operator runbook](OWNER_RECOVERY.md) is a source candidate; no production change has been made.
+
 ## Public hosting preparation (2026-12-12)
 
 [Optional Coolify adapter](COOLIFY_DEPLOYMENT.md) prepares existing public observation,

@@ -1,5 +1,9 @@
 # Security: actual controls and future gates
 
+## Owner recovery source candidate (not deployed)
+
+Administrator-only issuance uses existing hashed credentials with a 15-minute expiry and a narrowly scoped recovery token. Redemption is single-use, rechecks expiry/revocation under lock, revokes prior owner sessions and enrollment credentials, and leaves agent credentials unchanged. Admin confirmation and secret-free audit are required. The public Gateway continues to deny admin and owner paths; Core authorization and quotas remain in force. See [security review and runbook](OWNER_RECOVERY.md). This source change does not add MFA or prove production origin restrictions.
+
 ## Current production evidence boundary (2026-12-12)
 
 The owner reports a working VPS gateway, closed registration and disabled untrusted

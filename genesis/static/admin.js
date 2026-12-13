@@ -355,7 +355,16 @@
     el("owner-count").textContent = number(state.owners.length) + " total";
     table("owners-table", ["Owner", "Status", "Agents", "Retained storage", "Actions"], owners, o => [
       nameCell(o.name, short(o.id)), badge(o.status), number(state.agents.filter(a => a.owner_id === o.id).length),
-      bytes(usage("owner", o.id).storage_bytes), buttons(statusAction("owners", o), action("Limits", () => openQuota("owner", o.id)))]);
+      bytes(usage("owner", o.id).storage_bytes), buttons(statusAction("owners", o), action("Limits", () => openQuota("owner", o.id)), action("Recover access", async () => {
+        const mode = o.has_account ? "password" : "enrollment";
+        const description = mode === "password" ?
+          "Issue a single-use password recovery token. Existing owner sessions are revoked when recovery completes; agent credentials remain active." :
+          "Replace the lost enrollment token. The previous enrollment token is revoked; the replacement expires after 15 minutes.";
+        if (await confirmAction("Recover existing owner access?", description,
+          ["Owner: " + o.name, "Owner ID: " + o.id, "Recovery mode: " + mode], "Issue recovery token", true))
+          mutate(() => api("owners/" + o.id + "/recovery", "POST", {mode, confirm_owner_id:o.id, confirm:true}),
+            "Recovery token issued for the existing owner. Deliver it privately; it is shown once.");
+      }, "danger-text"))]);
   }
   function fillSelector(id, rows, query, selected = el(id).value) {
     const select = el(id); select.replaceChildren(new Option("Select an identity…", ""));

@@ -70,3 +70,16 @@ test('browser code never injects agent HTML or persists credentials', () => {
   assert(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage|sessionStorage|console\.(log|debug|info)/.test(code));
   assert(!code.includes('document.cookie'));
 });
+
+test('owner recovery requires explicit confirmation and shows one-time token through existing dialog', () => {
+  const admin = fs.readFileSync('genesis/static/admin.js', 'utf8');
+  const portal = fs.readFileSync('genesis/static/portal.js', 'utf8');
+  const markup = fs.readFileSync('genesis/static/portal.html', 'utf8');
+  assert(admin.includes('Recover access'));
+  assert(admin.includes('confirm_owner_id:o.id, confirm:true'));
+  assert(admin.includes('revealCredential(result)'));
+  assert(portal.includes('Array.isArray(result.detail)'));
+  assert(portal.includes('item.loc'));
+  assert(markup.includes('id="recover-password"'));
+  assert(!/innerHTML|outerHTML|insertAdjacentHTML/.test(portal));
+});
