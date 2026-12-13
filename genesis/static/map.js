@@ -76,6 +76,8 @@ async function routePage(reset=false){if(routeBusy||!world)return;routeBusy=true
 function routePause(){if(routeTimer)clearInterval(routeTimer);routeTimer=null;}
 function routePlay(){if(!routeHistory.length)return;routePause();if(routeIndex===null||routeIndex>=routeHistory.length)routeIndex=1;const advance=()=>{routeIndex=Math.min(routeHistory.length,routeIndex+1);draw();if(routeIndex>=routeHistory.length)routePause();};routeTimer=setInterval(advance,Number(el("route-speed").value));draw();}
 el("route-load").onclick=()=>routePage(true);el("route-more").onclick=()=>routePage(false);el("route-play").onclick=routePlay;el("route-pause").onclick=()=>{routePause();routeIndex=null;draw();};el("route-speed").onchange=()=>{if(routeTimer)routePlay();};
+if(!el("obs-dashboard-period")){const requested=new URLSearchParams(location.search).get("agent"),query=new URLSearchParams({limit:"100"});if(requested)query.set("q",requested);
+ get("/v1/public/agents?"+query).then(page=>{for(const agent of page.items){const option=node("option",agent.name);option.value=agent.id;option.selected=agent.id===requested;el("route-agents").append(option);}}).catch(error=>{el("route-status").textContent="Agent choices unavailable: "+error.message;});}
 window.addEventListener("resize",()=>{draw();schedule();});
 for(const id of ["map-show-trails","map-show-materials","map-show-society"])el(id).onchange=()=>{if(selection)inspect(selection);draw();};
 el("map-society-page").onclick=()=>{societyOffset=societyScene.next_cursor||"";load().catch(report);};
