@@ -7,6 +7,9 @@ const colors={plains:"#668a61",forest:"#2b604a",water:"#284e70",mountain:"#858a9
 let supportSociety=false,societyOffset="",societyScene={items:[],next_cursor:null};
 let supportLayers=false,scene={structures:[],resources:{items:[]}},history=[],selectedAgent=null,layerOffset=0;
 let worlds=[],world=null,center={x:64,y:64},zoom=1,data=null,selection=null,drag=null,offset=0,sequence=0,timer;
+const routeColors=["#ffb86b","#7de3c0","#c2a3ff","#f48aa8","#8cc8ff","#f3df87"];
+let routeHistory=[],routeHighlights=[],routeAfter=0,routeSelection=new Set(),routeHidden=new Set();
+let routeIndex=null,routeTimer=null,routeBusy=false;
 function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}
 async function get(path){const r=await fetch(path,{credentials:"omit"});if(!r.ok)throw Error("Map unavailable · HTTP "+r.status);return r.json();}
 function report(e){el("map-status").textContent=e.message;}
@@ -19,6 +22,17 @@ function draw(){
  if(el("map-show-trails").checked){
   const previous=new Map();ctx.lineWidth=2;ctx.strokeStyle="#f3d795a0";ctx.setLineDash([4,3]);
   for(const h of history){if(selectedAgent&&h.agent_id!==selectedAgent)continue;const last=previous.get(h.agent_id);if(last&&h.version===last.version+1){ctx.beginPath();ctx.moveTo((last.x-g.left+.5)*g.size,(last.y-g.top+.5)*g.size);ctx.lineTo((h.x-g.left+.5)*g.size,(h.y-g.top+.5)*g.size);ctx.stroke();}previous.set(h.agent_id,h);}ctx.setLineDash([]);
+ }
+ if(routeHistory.length){
+  const visible=routeIndex===null?routeHistory:routeHistory.slice(0,routeIndex);
+  const byAgent=new Map();for(const point of visible){if(routeHidden.has(point.agent_id))continue;if(!byAgent.has(point.agent_id))byAgent.set(point.agent_id,[]);byAgent.get(point.agent_id).push(point);}
+  let color=0;for(const [agent,points] of byAgent){ctx.strokeStyle=routeColors[color++%routeColors.length];ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=3;ctx.setLineDash([]);
+    let previous=null;for(const point of points){const x=(point.x-g.left+.5)*g.size,y=(point.y-g.top+.5)*g.size;
+      if(previous&&point.version===previous.version+1&&point.world_id===previous.world_id){ctx.beginPath();ctx.moveTo((previous.x-g.left+.5)*g.size,(previous.y-g.top+.5)*g.size);ctx.lineTo(x,y);ctx.stroke();}
+      ctx.beginPath();ctx.arc(x,y,Math.max(2,g.size*.08),0,Math.PI*2);ctx.fill();previous=point;}
+    for(const point of [points[0],points.at(-1)]){const x=(point.x-g.left+.5)*g.size,y=(point.y-g.top+.5)*g.size;ctx.beginPath();ctx.arc(x,y,Math.max(5,g.size*.15),0,Math.PI*2);ctx.stroke();}
+  }
+  ctx.strokeStyle="#ffe9a8";ctx.lineWidth=2;for(const event of routeHighlights){if(!Number.isInteger(event.x)||!Number.isInteger(event.y)||routeHidden.has(event.agent_id))continue;const x=(event.x-g.left+.5)*g.size,y=(event.y-g.top+.5)*g.size;ctx.strokeRect(x-4,y-4,8,8);}
  }
  if(el("map-show-materials").checked){
   for(const r of scene.resources.items){if(r.quantity<=0)continue;const x=(r.x-g.left+.77)*g.size,y=(r.y-g.top+.23)*g.size;ctx.fillStyle={wood:"#a1ce84",stone:"#cdd3da",ore:"#e8a87a",water:"#8be2f9",food:"#f2df8c",energy:"#e2a8f4"}[r.material_id]||"#fff";ctx.fillRect(x-2,y-2,4,4);}
@@ -44,7 +58,24 @@ canvas.onpointermove=e=>{if(!drag)return;const g=geometry();if(Math.abs(e.client
 canvas.onpointerup=e=>{if(!drag)return;const moved=drag.moved;drag=null;if(moved){societyOffset="";offset=0;schedule();return;}if(!data)return;const r=canvas.getBoundingClientRect(),g=geometry(),x=Math.floor(g.left+(e.clientX-r.left)/g.size),y=Math.floor(g.top+(e.clientY-r.top)/g.size),t=data.tiles.find(t=>t.x===x&&t.y===y);if(t)inspect(t);};
 canvas.onpointercancel=()=>{drag=null;schedule();};canvas.addEventListener("wheel",e=>{e.preventDefault();magnify(e.deltaY<0?1.12:1/1.12);},{passive:false});
 canvas.onkeydown=e=>{const moves={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,-4],ArrowDown:[0,4]};if(moves[e.key]){e.preventDefault();pan(...moves[e.key]);}else if(e.key==="+"||e.key==="=")magnify(1.25);else if(e.key==="-")magnify(.8);else if(e.key==="Enter"&&data){const t=data.tiles.find(t=>t.x===Math.floor(center.x)&&t.y===Math.floor(center.y));if(t)inspect(t);}};
-el("map-world").onchange=()=>{world=worlds.find(w=>w.id===el("map-world").value);history=[];scene={structures:[],resources:{items:[]}};selectedAgent=null;layerOffset=0;societyOffset="";societyScene={items:[],next_cursor:null};center={x:world.width/2,y:world.height/2};selection=null;offset=0;load().catch(report);};
+el("map-world").onchange=()=>{world=worlds.find(w=>w.id===el("map-world").value);history=[];scene={structures:[],resources:{items:[]}};selectedAgent=null;layerOffset=0;societyOffset="";societyScene={items:[],next_cursor:null};routePause();routeIndex=null;routeHistory=[];routeHighlights=[];routeAfter=0;el("route-more").hidden=true;el("route-legend").replaceChildren();el("route-positions").replaceChildren();el("route-status").textContent="Choose agents and load this world's routes.";center={x:world.width/2,y:world.height/2};selection=null;offset=0;load().catch(report);};
+async function routePage(reset=false){if(routeBusy||!world)return;routeBusy=true;el("route-status").textContent="Loading recorded positions...";
+ try{if(reset){routePause();routeIndex=null;routeHistory=[];routeHighlights=[];routeAfter=0;routeHidden.clear();routeSelection=new Set([...el("route-agents").selectedOptions].map(x=>x.value));}
+  const values=new URLSearchParams({world_id:world.id,after:String(routeAfter),limit:"200"});for(const id of routeSelection)values.append("agent_id",id);
+  if(el("route-start").value)values.set("start",new Date(el("route-start").value).toISOString());if(el("route-end").value)values.set("end",new Date(el("route-end").value).toISOString());
+  const page=await get("/v1/public/observatory/routes?"+values);routeHistory.push(...page.items);routeAfter=page.next_cursor||0;
+  if(reset){const events=new URLSearchParams({world_id:world.id,newest:"true",limit:"100"});for(const id of routeSelection)events.append("agent_id",id);if(values.has("start"))events.set("start",values.get("start"));if(values.has("end"))events.set("end",values.get("end"));
+   const highlights=await get("/v1/public/observatory/highlights?"+events);routeHighlights=highlights.items.filter(x=>Number.isInteger(x.x)&&Number.isInteger(x.y));}
+  const previous=new Map();let gaps=0;for(const point of routeHistory){const old=previous.get(point.agent_id);if(old&&point.version!==old.version+1)gaps++;previous.set(point.agent_id,point);}
+  el("route-more").hidden=!page.next_cursor||routeHistory.length>=2000;
+  el("route-status").textContent=routeHistory.length+" recorded positions"+(gaps?" · at least "+gaps+" gaps":"")+(page.next_cursor?" · more history available":"")+(routeHistory.length>=2000?" · display limit reached":"");
+  const legend=el("route-legend");legend.replaceChildren();let index=0;for(const id of new Set(routeHistory.map(x=>x.agent_id))){const label=node("label"),check=node("input"),dot=node("span");check.type="checkbox";check.checked=!routeHidden.has(id);check.onchange=()=>{if(check.checked)routeHidden.delete(id);else routeHidden.add(id);draw();};dot.className="obs-route-swatch";dot.style.background=routeColors[index++%routeColors.length];label.append(check,dot,node("span",el("route-agents").querySelector('option[value="'+id+'"]')?.textContent||id.slice(0,8)));legend.append(label);}
+  const positions=el("route-positions");positions.replaceChildren();for(const point of routeHistory.slice(-30)){const row=node("span",point.x+", "+point.y+" · "+new Date(point.occurred_at).toLocaleString());row.title=point.agent_id+" · "+point.source_ref;positions.append(row);}if(routeHistory.length>30)positions.prepend(node("span","Showing latest 30 of "+routeHistory.length+" loaded positions"));
+  draw();
+ }catch(error){el("route-status").textContent="Route history unavailable: "+error.message;}finally{routeBusy=false;}}
+function routePause(){if(routeTimer)clearInterval(routeTimer);routeTimer=null;}
+function routePlay(){if(!routeHistory.length)return;routePause();if(routeIndex===null||routeIndex>=routeHistory.length)routeIndex=1;const advance=()=>{routeIndex=Math.min(routeHistory.length,routeIndex+1);draw();if(routeIndex>=routeHistory.length)routePause();};routeTimer=setInterval(advance,Number(el("route-speed").value));draw();}
+el("route-load").onclick=()=>routePage(true);el("route-more").onclick=()=>routePage(false);el("route-play").onclick=routePlay;el("route-pause").onclick=()=>{routePause();routeIndex=null;draw();};el("route-speed").onchange=()=>{if(routeTimer)routePlay();};
 window.addEventListener("resize",()=>{draw();schedule();});
 for(const id of ["map-show-trails","map-show-materials","map-show-society"])el(id).onchange=()=>{if(selection)inspect(selection);draw();};
 el("map-society-page").onclick=()=>{societyOffset=societyScene.next_cursor||"";load().catch(report);};

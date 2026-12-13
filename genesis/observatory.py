@@ -17,7 +17,7 @@ from fastapi.security import HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from genesis.app import access, bearer
-from genesis.public import EVENT_VISIBLE
+from genesis.public import EVENT_VISIBLE, VISIBLE
 from genesis.security import authenticate, charge_storage
 
 SOURCE = Literal["core", "agent_telemetry", "external_social"]
@@ -219,7 +219,7 @@ def base_sql(public, owner, core_head, telemetry_head):
     visibility = EVENT_VISIBLE if public else "a.owner_id=%s"
     parameters = [core_head] + ([] if public else [owner])
     core = f"""SELECT oc.cursor AS source_id, 0 AS source_order, oc.occurred_at AS sort_at,
-        oc.occurred_at AS event_at, 'core'::text AS source, oc.agent_id, oc.kind,
+        oc.occurred_at AS event_at, 'core'::text AS source, oc.agent_id,a.name AS agent_name,oc.kind,
         oc.category, oc.importance, oc.world_id, true AS success, oc.target,
         oc.x, oc.y, null::bigint AS value, null::text AS reference,
         'core_confirmed'::text AS verification, 'core:'||oc.cursor AS source_ref
@@ -229,15 +229,16 @@ def base_sql(public, owner, core_head, telemetry_head):
     if public:
         return core, parameters
     telemetry = """SELECT t.id AS source_id, 1 AS source_order, t.received_at AS sort_at,
-        t.occurred_at AS event_at, t.source, t.agent_id, t.kind,
+        t.occurred_at AS event_at, t.source, t.agent_id,ta.name AS agent_name,t.kind,
         t.category, t.importance, t.world_id, t.success,
         null::text AS target, null::integer AS x, null::integer AS y,
         t.value, t.reference, t.verification, 'telemetry:'||t.id AS source_ref
-        FROM observatory_telemetry t WHERE t.id<=%s AND t.owner_id=%s"""
+        FROM observatory_telemetry t JOIN agents ta ON ta.id=t.agent_id
+        WHERE t.id<=%s AND t.owner_id=%s"""
     return core + " UNION ALL " + telemetry, parameters + [telemetry_head, owner]
 
 
-def predicate(selection, *, after=None):
+def predicate(selection, *, after=None, newest=False):
     agents = selection["agents"] or None
     terms = [
         "(%s::timestamptz IS NULL OR event_at >= %s::timestamptz)",
@@ -262,24 +263,33 @@ def predicate(selection, *, after=None):
     ):
         values.extend((item, item))
     if after:
-        terms.append("(sort_at,source_order,source_id)>(%s::timestamptz,%s::integer,%s::bigint)")
+        comparison = "<" if newest else ">"
+        terms.append(f"(sort_at,source_order,source_id){comparison}(%s::timestamptz,%s::integer,%s::bigint)")
         values.extend(after)
     return " AND ".join(terms), values
 
 
-def timeline(conn, selection, owner, cursor, limit, *, highlights=False):
+def timeline(conn, selection, owner, cursor, limit, *, highlights=False, newest=False):
     public = owner is None
     if public and selection["source"] not in (None, "core"):
         raise HTTPException(403, "Agent and social telemetry is owner-private")
     current_core, current_telemetry = heads(conn)
-    digest = filter_hash(selection, [owner, "highlights"] if highlights else owner)
+    digest = filter_hash(selection, [owner, "highlights" if highlights else "events", newest])
     core_head, telemetry_head, after = decode_cursor(cursor, digest, current_core, current_telemetry)
     source, args = base_sql(public, owner, core_head, telemetry_head)
-    where, selection_args = predicate(selection, after=after)
-    extra = " AND importance IN ('critical','high')" if highlights else ""
+    where, selection_args = predicate(selection, after=after, newest=newest)
+    extra = (
+        " AND (importance IN ('critical','high') OR "
+        "(importance='medium' AND category IN ('production','trade','society','interaction')) OR "
+        "(source<>'core' AND kind IN ('possible_loop','repeated_action',"
+        "'provider_error','social_post_published','social_comment_published','social_verified')))"
+        if highlights
+        else ""
+    )
+    direction = "DESC" if newest else "ASC"
     rows = conn.execute(
         f"SELECT * FROM ({source}) records WHERE {where}{extra} "
-        "ORDER BY sort_at,source_order,source_id LIMIT %s",
+        f"ORDER BY sort_at {direction},source_order {direction},source_id {direction} LIMIT %s",
         (*args, *selection_args, limit + 1),
     ).fetchall()
     page = rows[:limit]
@@ -289,7 +299,7 @@ def timeline(conn, selection, owner, cursor, limit, *, highlights=False):
         if len(rows) > limit
         else None,
         "snapshot": {"core_cursor": core_head, "telemetry_id": telemetry_head},
-        "order": "ingestion_time",
+        "order": "ingestion_time_desc" if newest else "ingestion_time",
         "telemetry_is_not_core_authority": True,
     }
 
@@ -389,6 +399,209 @@ def route_page(conn, selection, owner, after, limit):
     }
 
 
+def report_data(conn, selection, owner):
+    """One read-only PostgreSQL snapshot; all claims retain Core/telemetry references."""
+    start, end = selection["start"], selection["end"]
+    if start is None or end is None or end - start > timedelta(days=366):
+        raise HTTPException(422, "Report requires start/end within 366 days")
+    if owner is None and selection["source"] not in (None, "core"):
+        raise HTTPException(403, "Agent and social telemetry is owner-private")
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    core_head, telemetry_head = heads(conn)
+    source, args = base_sql(owner is None, owner, core_head, telemetry_head)
+    where, params = predicate(selection)
+    records = f"({source}) records WHERE {where}"
+    values = (*args, *params)
+    totals = conn.execute(
+        f"SELECT source,category,importance,success,count(*) AS events,"
+        f"coalesce(sum(value),0) AS measured_total,min(source_ref) AS evidence_ref "
+        f"FROM {records} GROUP BY source,category,importance,success "
+        "ORDER BY source,category,importance,success",
+        values,
+    ).fetchall()
+    kinds = conn.execute(
+        f"SELECT agent_id,source,kind,category,success,count(*) AS events,"
+        f"coalesce(sum(value),0) AS measured_total,"
+        f"min(source_ref) AS evidence_ref FROM {records} "
+        "GROUP BY agent_id,source,kind,category,success "
+        "ORDER BY events DESC,agent_id,source,kind LIMIT 501",
+        values,
+    ).fetchall()
+    importance_order = "CASE importance WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END"
+    interesting = conn.execute(
+        f"SELECT agent_id,agent_name,source,kind,category,importance,event_at,world_id,x,y,"
+        f"source_ref,verification,success,target,reference FROM {records} "
+        f"AND importance IN ('critical','high','medium') "
+        f"ORDER BY {importance_order},event_at DESC,source_id DESC LIMIT 50",
+        values,
+    ).fetchall()
+    grain = "hour" if end - start <= timedelta(days=8) else "day"
+    buckets = conn.execute(
+        f"SELECT date_trunc(%s,event_at) AS bucket,agent_id,source,count(*) AS events "
+        f"FROM {records} GROUP BY 1,agent_id,source ORDER BY 1,agent_id,source LIMIT 1201",
+        (grain, *values),
+    ).fetchall()
+    visibility = EVENT_VISIBLE if owner is None else "a.owner_id=%s"
+    route_args = [start, end]
+    if owner is not None:
+        route_args.append(owner)
+    route_args.extend(
+        (
+            selection["agents"] or None,
+            selection["agents"] or None,
+            selection["world_id"],
+            selection["world_id"],
+        )
+    )
+    routes = []
+    if (
+        selection["source"] in (None, "core")
+        and selection["category"] in (None, "movement")
+        and selection["success"] is not False
+    ):
+        routes = conn.execute(
+            f"""SELECT ca.agent_id,ca.world_id,count(*) AS positions,
+          count(DISTINCT (ca.x,ca.y)) AS visited_coordinates,
+          min(ca.cursor) AS first_cursor,max(ca.cursor) AS last_cursor
+          FROM civ_actions ca JOIN events e ON e.cursor=ca.cursor
+          JOIN agents a ON a.id=e.actor WHERE e.created_at BETWEEN %s AND %s
+          AND {visibility} AND (%s::text[] IS NULL OR ca.agent_id=ANY(%s::text[]))
+          AND (%s::text IS NULL OR ca.world_id=%s)
+          GROUP BY ca.agent_id,ca.world_id ORDER BY ca.agent_id,ca.world_id LIMIT 501""",
+            tuple(route_args),
+        ).fetchall()
+    route_cursors = [
+        cursor for route in routes[:500] for cursor in (route["first_cursor"], route["last_cursor"])
+    ]
+    endpoints = {}
+    if route_cursors:
+        endpoints = {
+            row["cursor"]: row
+            for row in conn.execute(
+                "SELECT cursor,x,y FROM civ_actions WHERE cursor=ANY(%s)", (route_cursors,)
+            ).fetchall()
+        }
+    for route in routes:
+        route["start_position"] = endpoints.get(route["first_cursor"])
+        route["end_position"] = endpoints.get(route["last_cursor"])
+        route["source_ref"] = "core:" + str(route["first_cursor"])
+    ids = sorted(
+        {row["agent_id"] for row in kinds}
+        | {row["agent_id"] for row in routes}
+        | {row["agent_id"] for row in interesting}
+    )
+    if selection["agents"]:
+        scoped = (
+            "a.public AND a.status IN ('active','suspended') AND "
+            "EXISTS(SELECT 1 FROM owners o WHERE o.id=a.owner_id AND o.status='active')"
+            if owner is None
+            else "a.owner_id=%s"
+        )
+        selected_args = (selection["agents"],) if owner is None else (selection["agents"], owner)
+        selected_rows = conn.execute(
+            f"SELECT a.id FROM agents a WHERE a.id=ANY(%s) AND {scoped}",
+            selected_args,
+        ).fetchall()
+        ids = sorted(set(ids) | {row["id"] for row in selected_rows})
+    names = {}
+    if ids:
+        names = {
+            row["id"]: row["name"]
+            for row in conn.execute("SELECT id,name FROM agents WHERE id=ANY(%s)", (ids,)).fetchall()
+        }
+    return {
+        "range": {"start": start, "end": end, "grain": grain},
+        "snapshot": {"core_cursor": core_head, "telemetry_id": telemetry_head},
+        "total": sum(row["events"] for row in totals),
+        "totals": totals,
+        "agent_kinds": kinds[:500],
+        "agents": [{"id": key, "name": names.get(key, key)} for key in ids],
+        "interesting": interesting,
+        "activity": buckets[:1200],
+        "routes": routes[:500],
+        "partial": {
+            "agent_kinds": len(kinds) > 500,
+            "activity": len(buckets) > 1200,
+            "routes": len(routes) > 500,
+            "interesting": len(interesting) == 50,
+        },
+        "coverage": coverage(conn, owner),
+        "provenance": "core_confirmed_or_agent_reported_as_marked",
+    }
+
+
+def dashboard_data(conn, start, end):
+    if start.tzinfo is None or end.tzinfo is None or start > end or end - start > timedelta(days=30):
+        raise HTTPException(422, "Dashboard requires a timezone-aware period up to 30 days")
+    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    agents = conn.execute(
+        f"""SELECT a.id,a.name,a.last_seen,a.status,
+          last_event.kind AS last_kind,last_event.created_at AS last_activity,
+          last_event.cursor AS last_cursor,
+          position.world_id,position.x,position.y,position.cursor AS position_cursor
+          FROM agents a JOIN owners o ON o.id=a.owner_id
+          LEFT JOIN LATERAL (
+            SELECT e.kind,e.created_at,e.cursor FROM events e
+            WHERE e.actor=a.id AND {EVENT_VISIBLE} ORDER BY e.cursor DESC LIMIT 1
+          ) last_event ON true
+          LEFT JOIN LATERAL (
+            SELECT ca.world_id,ca.x,ca.y,ca.cursor FROM civ_actions ca
+            JOIN events e ON e.cursor=ca.cursor
+            WHERE ca.agent_id=a.id AND {EVENT_VISIBLE}
+            ORDER BY ca.cursor DESC LIMIT 1
+          ) position ON true
+          WHERE {VISIBLE} ORDER BY a.name,a.id LIMIT 101"""
+    ).fetchall()
+    for agent in agents:
+        agent["recent_heartbeat"] = bool(
+            agent["last_seen"] and agent["last_seen"] >= datetime.now(UTC) - timedelta(minutes=5)
+        )
+    selection = {
+        "start": start,
+        "end": end,
+        "agents": [],
+        "category": None,
+        "importance": None,
+        "world_id": None,
+        "source": "core",
+        "success": None,
+    }
+    core_head, telemetry_head = heads(conn)
+    source, args = base_sql(True, None, core_head, telemetry_head)
+    where, params = predicate(selection)
+    grouped = conn.execute(
+        f"SELECT category,count(*) AS events FROM ({source}) records WHERE {where} "
+        "GROUP BY category ORDER BY category",
+        (*args, *params),
+    ).fetchall()
+    kinds = conn.execute(
+        f"SELECT kind,count(*) AS events FROM ({source}) records WHERE {where} "
+        "GROUP BY kind ORDER BY kind LIMIT 501",
+        (*args, *params),
+    ).fetchall()
+    activity = conn.execute(
+        f"SELECT date_trunc('hour',event_at) AS bucket,agent_id,count(*) AS events "
+        f"FROM ({source}) records WHERE {where} AND event_at>=%s "
+        "GROUP BY 1,agent_id ORDER BY 1,agent_id LIMIT 1201",
+        (*args, *params, max(start, end - timedelta(hours=24))),
+    ).fetchall()
+    worlds = conn.execute("SELECT id,name,paused,version FROM civ_worlds ORDER BY id LIMIT 8").fetchall()
+    return {
+        "agents": agents[:100],
+        "agents_partial": len(agents) > 100,
+        "worlds": worlds,
+        "categories": grouped,
+        "kinds": kinds[:500],
+        "kinds_partial": len(kinds) > 500,
+        "events": sum(row["events"] for row in grouped),
+        "activity": activity[:1200],
+        "activity_partial": len(activity) > 1200,
+        "range": {"start": start, "end": end},
+        "snapshot": {"core_cursor": core_head},
+        "telemetry": "owner_only",
+    }
+
+
 def install(app):
     secured = [Depends(HTTPBearer(auto_error=False))]
     Selection = Annotated[dict, Depends(filters)]
@@ -452,15 +665,23 @@ def install(app):
             return authenticate(conn, bearer(request), "owner", "owner:manage").owner
 
     @app.get("/v1/public/observatory/events")
-    def public_events(selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+    def public_events(
+        selection: Selection, cursor: Cursor = None, limit: PageLimit = 50, newest: bool = False
+    ):
         with app.state.db.transaction() as conn:
-            return timeline(conn, selection, None, cursor, limit)
+            return timeline(conn, selection, None, cursor, limit, newest=newest)
 
     @app.get("/v1/owner/observatory/events", dependencies=secured)
-    def owner_events(request: Request, selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+    def owner_events(
+        request: Request,
+        selection: Selection,
+        cursor: Cursor = None,
+        limit: PageLimit = 50,
+        newest: bool = False,
+    ):
         owner = owner_id(request)
         with app.state.db.transaction() as conn:
-            return timeline(conn, selection, owner, cursor, limit)
+            return timeline(conn, selection, owner, cursor, limit, newest=newest)
 
     @app.get("/v1/public/observatory/statistics")
     def public_stats(selection: Selection):
@@ -474,17 +695,23 @@ def install(app):
             return statistics(conn, selection, owner)
 
     @app.get("/v1/public/observatory/highlights")
-    def public_highlights(selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+    def public_highlights(
+        selection: Selection, cursor: Cursor = None, limit: PageLimit = 50, newest: bool = False
+    ):
         with app.state.db.transaction() as conn:
-            return timeline(conn, selection, None, cursor, limit, highlights=True)
+            return timeline(conn, selection, None, cursor, limit, highlights=True, newest=newest)
 
     @app.get("/v1/owner/observatory/highlights", dependencies=secured)
     def owner_highlights(
-        request: Request, selection: Selection, cursor: Cursor = None, limit: PageLimit = 50
+        request: Request,
+        selection: Selection,
+        cursor: Cursor = None,
+        limit: PageLimit = 50,
+        newest: bool = False,
     ):
         owner = owner_id(request)
         with app.state.db.transaction() as conn:
-            return timeline(conn, selection, owner, cursor, limit, highlights=True)
+            return timeline(conn, selection, owner, cursor, limit, highlights=True, newest=newest)
 
     @app.get("/v1/public/observatory/routes")
     def public_routes(selection: Selection, after: After = 0, limit: RouteLimit = 100):
@@ -496,3 +723,19 @@ def install(app):
         owner = owner_id(request)
         with app.state.db.transaction() as conn:
             return route_page(conn, selection, owner, after, limit)
+
+    @app.get("/v1/public/observatory/dashboard")
+    def public_dashboard(start: datetime, end: datetime):
+        with app.state.db.transaction() as conn:
+            return dashboard_data(conn, start, end)
+
+    @app.get("/v1/public/observatory/report")
+    def public_report(selection: Selection):
+        with app.state.db.transaction() as conn:
+            return report_data(conn, selection, None)
+
+    @app.get("/v1/owner/observatory/report", dependencies=secured)
+    def owner_report(request: Request, selection: Selection):
+        owner = owner_id(request)
+        with app.state.db.transaction() as conn:
+            return report_data(conn, selection, owner)

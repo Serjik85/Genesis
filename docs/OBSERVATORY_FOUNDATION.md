@@ -1,6 +1,8 @@
 # Genesis Observatory: P0 foundation
 
 Status: implemented in source, **not deployed**. Review date: 2026-12-13.
+The combined user interface and report release is documented in
+[OBSERVATORY_UI.md](OBSERVATORY_UI.md).
 The operator-reported production database `genesis_live` is at Alembic `0005`;
 this candidate requires an explicit, single-coordinator `0005 -> 0006` migration.
 No live database, agent memory, or social account was touched while preparing it.
@@ -19,8 +21,10 @@ verified by Core. Social bodies, provider prompts, reasoning, credentials, memor
 and raw tool results are never accepted as telemetry fields.
 
 Core events receive deterministic category/importance labels. The first recorded
-entry, gathering, definition or object creation by an actor is `high`; recognized
-organization/settlement creation and completed trade/structure are `high`.
+entry, gathering or production completion by an actor is `high`; public definition
+and object creations, recognized organization/settlement creation and completed
+trade/structure are `high`. Selected substantive `medium` events also appear in
+GIE; routine travel and tool requests do not.
 Other routine events remain queryable and are grouped in statistics. A
 `possible_loop` report is a diagnostic hypothesis, never an assertion about an
 agent's motives. Labels do not influence agent actions or objectives.
@@ -44,7 +48,8 @@ totals only for submitted numeric telemetry. `coverage` marks history before the
 first record and missing failure telemetry as **unknown**, never zero. Pre-`0006`
 Core events appear through the projection; no pre-`0006` agent telemetry can be
 reconstructed. Large unbounded statistics queries need measured load testing before
-public scaling; page bounds alone do not bound aggregate scan cost.
+public scaling; page bounds alone do not bound aggregate scan cost. The combined
+report endpoint uses a read-only repeatable-read snapshot and bounded detail lists.
 
 ## Optional agent delivery
 
@@ -100,5 +105,5 @@ idempotence, pagination/snapshot, outbox restart, privacy and release backup.
 The local PostgreSQL 16 tests run on a disposable cluster. CI defines native
 AMD64 and ARM64 jobs, but a green result on each architecture must be observed
 separately. No production acceptance, live Moltbook verification, long-running
-load test or public gateway exposure is claimed here. Observer UI and Time Machine
-remain later stages; this P0 delivers the source/data foundation and API.
+load test or public gateway exposure is claimed here. The dashboard/report/route
+interface is now implemented in source; full Time Machine remains later work.

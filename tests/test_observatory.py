@@ -30,18 +30,21 @@ def test_core_projection_uses_actual_event_names(db_url, population):
     agent = population[1][0]
     with Database(db_url).transaction() as conn:
         locked_policy(conn)
-        expected = {
-            "message.send": ("interaction", "low"),
-            "object.create": ("knowledge", "high"),
-            "civilization.trade_accept": ("trade", "high"),
-            "civilization.structure_complete": ("production", "high"),
-        }
-        cursors = [emit(conn, kind, agent["id"], "main", "private") for kind in expected]
+        expected = [
+            ("message.send", "interaction", "low"),
+            ("object.create", "knowledge", "high"),
+            ("civilization.definition_published", "knowledge", "high"),
+            ("civilization.trade_accept", "trade", "high"),
+            ("civilization.structure_complete", "production", "high"),
+            ("civilization.discussion_created", "society", "medium"),
+            ("civilization.definition_published", "knowledge", "high"),
+        ]
+        cursors = [emit(conn, kind, agent["id"], "main", "private") for kind, _, _ in expected]
         rows = conn.execute(
             "SELECT kind,category,importance FROM observatory_core WHERE cursor=ANY(%s) ORDER BY cursor",
             (cursors,),
         ).fetchall()
-        assert [(row["category"], row["importance"]) for row in rows] == list(expected.values())
+        assert [(row["category"], row["importance"]) for row in rows] == [pair[1:] for pair in expected]
 
 
 def test_historical_core_events_classification_routes_and_public_privacy(client, population):

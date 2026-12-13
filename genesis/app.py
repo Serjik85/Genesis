@@ -220,6 +220,7 @@ def create_app(settings=None):
         return {"status": "ready", "execution_enabled": False}
 
     @app.get("/", include_in_schema=False)
+    @app.get("/observatory", include_in_schema=False)
     def observer():
         return FileResponse(STATIC / "observer.html")
 
@@ -243,6 +244,8 @@ def create_app(settings=None):
             "portal.css",
             "map.js",
             "map.css",
+            "observatory.js",
+            "observatory.css",
         }:
             raise HTTPException(404)
         return FileResponse(STATIC / name)

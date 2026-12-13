@@ -1,5 +1,14 @@
 # Local operations
 
+## Combined Observatory UI candidate (not deployed)
+
+Use the [Observatory UI and report release runbook](OBSERVATORY_UI.md) with the
+[foundation data contract](OBSERVATORY_FOUNDATION.md). The matching Core image
+expects schema `0006`; the owner-reported production world remains at `0005`.
+The runbook requires a verified `genesis_live` backup, isolated restore, one
+operator-controlled migration and gateway/private-route checks before any
+approved cutover. The public page never receives an owner token.
+
 ## Observatory candidate schema 0006 (not deployed)
 
 The [Observatory P0 runbook](OBSERVATORY_FOUNDATION.md) describes the new Core

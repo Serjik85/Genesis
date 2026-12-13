@@ -1,5 +1,14 @@
 # Roadmap and unresolved decisions
 
+## Observatory combined interface candidate (2026-12-13)
+
+[Dashboard, Live Timeline, GIE, Activity Report, public agent histories and route
+playback](OBSERVATORY_UI.md) extend the existing Observer in source. No production
+deployment or native ARM64 acceptance is claimed. Full Time Machine, AI Analyst,
+automatic Chronicle and Telegram alerts remain pending. The previous P0 foundation
+section and older social/E deferral entries are historical; they do not erase
+the remaining Genesis A-F, GCME/GCD/GSB or external-agent requirements.
+
 ## Current Observatory P0 foundation (2026-12-13)
 
 The owner has authorized the first [Genesis Observatory foundation](OBSERVATORY_FOUNDATION.md)
