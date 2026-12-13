@@ -1,0 +1,498 @@
+"""Read-only world history plus bounded, explicitly unverified agent telemetry.
+
+Core events stay authoritative in the existing events table. No observer query
+changes an agent, its memory, or a world command.
+"""
+
+import base64
+import binascii
+import hashlib
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import Depends, HTTPException, Query, Request
+from fastapi.security import HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from genesis.app import access, bearer
+from genesis.public import EVENT_VISIBLE
+from genesis.security import authenticate, charge_storage
+
+SOURCE = Literal["core", "agent_telemetry", "external_social"]
+LEVEL = Literal["critical", "high", "medium", "low", "routine"]
+CATEGORY = Literal[
+    "movement",
+    "resources",
+    "production",
+    "knowledge",
+    "trade",
+    "society",
+    "interaction",
+    "identity",
+    "tools",
+    "cognition",
+    "provider",
+    "availability",
+    "social_external",
+    "other",
+]
+TELEMETRY_KINDS = frozenset(
+    {
+        "agent_online",
+        "agent_offline",
+        "cycle_completed",
+        "cycle_deferred",
+        "tool_searched",
+        "tool_loaded",
+        "tool_called",
+        "tool_failed",
+        "message_read",
+        "cognitive_state_updated",
+        "possible_loop",
+        "repeated_action",
+        "provider_request",
+        "provider_error",
+        "provider_latency_ms",
+        "model_tokens",
+        "social_feed_read",
+        "social_post_published",
+        "social_comment_published",
+        "social_verified",
+    }
+)
+TOOL_KINDS = {"tool_searched", "tool_loaded", "tool_called", "tool_failed"}
+PROVIDER_KINDS = {"provider_request", "provider_error", "provider_latency_ms", "model_tokens"}
+SOCIAL_KINDS = {kind for kind in TELEMETRY_KINDS if kind.startswith("social_")}
+AGENT_ID = re.compile(r"^[0-9a-f]{32}$")
+SECRET = re.compile(
+    r"(?:gn_[A-Za-z0-9_-]{20,}|nvapi-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|moltbook_[A-Za-z0-9_-]{16,})"
+)
+
+
+class TelemetryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1]
+    event_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    source: Literal["agent_telemetry", "external_social"]
+    kind: str = Field(max_length=40)
+    occurred_at: datetime
+    world_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    success: bool | None = None
+    value: int | None = Field(None, ge=0, le=1_000_000_000)
+    reference: str | None = Field(None, max_length=128, pattern=r"^[A-Za-z0-9_:-]+$")
+
+
+class TelemetryBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    items: list[TelemetryItem] = Field(min_length=1, max_length=20)
+
+
+def telemetry_class(kind):
+    if kind in SOCIAL_KINDS:
+        return "social_external", "medium" if kind != "social_feed_read" else "routine"
+    if kind in TOOL_KINDS:
+        return "tools", "low" if kind == "tool_failed" else "routine"
+    if kind in PROVIDER_KINDS:
+        return "provider", "medium" if kind == "provider_error" else "routine"
+    if kind in ("possible_loop", "repeated_action"):
+        return "cognition", "medium"  # Diagnostic hypothesis, never established behavior.
+    if kind == "cognitive_state_updated":
+        return "cognition", "low"
+    if kind == "message_read":
+        return "interaction", "low"
+    return "availability", "low" if kind == "agent_offline" else "routine"
+
+
+def validate_item(item):
+    if any(SECRET.search(value) for value in (item.event_id, item.world_id, item.reference) if value):
+        raise HTTPException(422, "Credential-like telemetry identifier rejected")
+    if item.kind not in TELEMETRY_KINDS:
+        raise HTTPException(422, "Unsupported telemetry kind")
+    if (item.kind in SOCIAL_KINDS) != (item.source == "external_social"):
+        raise HTTPException(422, "Social kind and source must agree")
+    if item.occurred_at.tzinfo is None or item.occurred_at > datetime.now(UTC) + timedelta(minutes=5):
+        raise HTTPException(422, "Telemetry timestamp must be timezone-aware and not in the future")
+    if item.kind in ("model_tokens", "provider_latency_ms") and item.value is None:
+        raise HTTPException(422, "Measured value required")
+    if (
+        item.kind in {"social_post_published", "social_comment_published", "social_verified"}
+        and not item.reference
+    ):
+        raise HTTPException(422, "External receipt reference required")
+
+
+def fingerprint(item):
+    return hashlib.sha256(
+        json.dumps(item.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def filters(
+    start: datetime | None = None,
+    end: datetime | None = None,
+    agent_id: Annotated[list[str] | None, Query()] = None,
+    category: CATEGORY | None = None,
+    importance: LEVEL | None = None,
+    world_id: Annotated[str | None, Query(max_length=64)] = None,
+    source: SOURCE | None = None,
+    success: bool | None = None,
+):
+    if (start and start.tzinfo is None) or (end and end.tzinfo is None) or (start and end and start > end):
+        raise HTTPException(422, "Use timezone-aware start/end with start <= end")
+    if agent_id and (len(agent_id) > 16 or any(not AGENT_ID.fullmatch(key) for key in agent_id)):
+        raise HTTPException(422, "At most 16 valid agent IDs are allowed")
+    if world_id and not re.fullmatch(r"[A-Za-z0-9_-]+", world_id):
+        raise HTTPException(422, "Invalid world ID")
+    return {
+        "start": start,
+        "end": end,
+        "agents": sorted(set(agent_id or [])),
+        "category": category,
+        "importance": importance,
+        "world_id": world_id,
+        "source": source,
+        "success": success,
+    }
+
+
+def filter_hash(selection, owner):
+    payload = {
+        key: value.isoformat() if isinstance(value, datetime) else value for key, value in selection.items()
+    }
+    return hashlib.sha256(json.dumps([payload, owner], sort_keys=True).encode()).hexdigest()[:20]
+
+
+def encode_cursor(core_head, telemetry_head, row, digest):
+    value = [
+        1,
+        core_head,
+        telemetry_head,
+        row["sort_at"].isoformat(),
+        row["source_order"],
+        row["source_id"],
+        digest,
+    ]
+    return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
+
+
+def decode_cursor(token, digest, core_head, telemetry_head):
+    if not token:
+        return core_head, telemetry_head, None
+    if len(token) > 320:
+        raise HTTPException(422, "Invalid Observatory cursor")
+    try:
+        value = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+        if (
+            not isinstance(value, list)
+            or len(value) != 7
+            or value[0] != 1
+            or type(value[1]) is not int
+            or type(value[2]) is not int
+            or type(value[4]) is not int
+            or type(value[5]) is not int
+            or value[6] != digest
+            or value[1] > core_head
+            or value[2] > telemetry_head
+            or value[1] < 0
+            or value[2] < 0
+            or value[4] not in (0, 1)
+            or value[5] < 0
+        ):
+            raise ValueError
+        when = datetime.fromisoformat(value[3])
+        if when.tzinfo is None:
+            raise ValueError
+        return value[1], value[2], (when, value[4], value[5])
+    except (ValueError, TypeError, KeyError, UnicodeDecodeError, binascii.Error):
+        raise HTTPException(422, "Invalid or mismatched Observatory cursor") from None
+
+
+def heads(conn):
+    core = conn.execute("SELECT cursor FROM stream_head WHERE id=1").fetchone()["cursor"]
+    telemetry = conn.execute("SELECT coalesce(max(id),0) AS id FROM observatory_telemetry").fetchone()["id"]
+    return core, telemetry
+
+
+def base_sql(public, owner, core_head, telemetry_head):
+    visibility = EVENT_VISIBLE if public else "a.owner_id=%s"
+    parameters = [core_head] + ([] if public else [owner])
+    core = f"""SELECT oc.cursor AS source_id, 0 AS source_order, oc.occurred_at AS sort_at,
+        oc.occurred_at AS event_at, 'core'::text AS source, oc.agent_id, oc.kind,
+        oc.category, oc.importance, oc.world_id, true AS success, oc.target,
+        oc.x, oc.y, null::bigint AS value, null::text AS reference,
+        'core_confirmed'::text AS verification, 'core:'||oc.cursor AS source_ref
+        FROM observatory_core oc JOIN events e ON e.cursor=oc.cursor
+        JOIN agents a ON a.id=oc.agent_id
+        WHERE oc.cursor<=%s AND {visibility}"""
+    if public:
+        return core, parameters
+    telemetry = """SELECT t.id AS source_id, 1 AS source_order, t.received_at AS sort_at,
+        t.occurred_at AS event_at, t.source, t.agent_id, t.kind,
+        t.category, t.importance, t.world_id, t.success,
+        null::text AS target, null::integer AS x, null::integer AS y,
+        t.value, t.reference, t.verification, 'telemetry:'||t.id AS source_ref
+        FROM observatory_telemetry t WHERE t.id<=%s AND t.owner_id=%s"""
+    return core + " UNION ALL " + telemetry, parameters + [telemetry_head, owner]
+
+
+def predicate(selection, *, after=None):
+    agents = selection["agents"] or None
+    terms = [
+        "(%s::timestamptz IS NULL OR event_at >= %s::timestamptz)",
+        "(%s::timestamptz IS NULL OR event_at <= %s::timestamptz)",
+        "(%s::text[] IS NULL OR agent_id=ANY(%s::text[]))",
+        "(%s::text IS NULL OR category=%s)",
+        "(%s::text IS NULL OR importance=%s)",
+        "(%s::text IS NULL OR world_id=%s)",
+        "(%s::text IS NULL OR source=%s)",
+        "(%s::boolean IS NULL OR success=%s)",
+    ]
+    values = []
+    for item in (
+        selection["start"],
+        selection["end"],
+        agents,
+        selection["category"],
+        selection["importance"],
+        selection["world_id"],
+        selection["source"],
+        selection["success"],
+    ):
+        values.extend((item, item))
+    if after:
+        terms.append("(sort_at,source_order,source_id)>(%s::timestamptz,%s::integer,%s::bigint)")
+        values.extend(after)
+    return " AND ".join(terms), values
+
+
+def timeline(conn, selection, owner, cursor, limit, *, highlights=False):
+    public = owner is None
+    if public and selection["source"] not in (None, "core"):
+        raise HTTPException(403, "Agent and social telemetry is owner-private")
+    current_core, current_telemetry = heads(conn)
+    digest = filter_hash(selection, [owner, "highlights"] if highlights else owner)
+    core_head, telemetry_head, after = decode_cursor(cursor, digest, current_core, current_telemetry)
+    source, args = base_sql(public, owner, core_head, telemetry_head)
+    where, selection_args = predicate(selection, after=after)
+    extra = " AND importance IN ('critical','high')" if highlights else ""
+    rows = conn.execute(
+        f"SELECT * FROM ({source}) records WHERE {where}{extra} "
+        "ORDER BY sort_at,source_order,source_id LIMIT %s",
+        (*args, *selection_args, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    return {
+        "items": page,
+        "next_cursor": encode_cursor(core_head, telemetry_head, page[-1], digest)
+        if len(rows) > limit
+        else None,
+        "snapshot": {"core_cursor": core_head, "telemetry_id": telemetry_head},
+        "order": "ingestion_time",
+        "telemetry_is_not_core_authority": True,
+    }
+
+
+def statistics(conn, selection, owner):
+    public = owner is None
+    if public and selection["source"] not in (None, "core"):
+        raise HTTPException(403, "Agent and social telemetry is owner-private")
+    core_head, telemetry_head = heads(conn)
+    source, args = base_sql(public, owner, core_head, telemetry_head)
+    where, selection_args = predicate(selection)
+    rows = conn.execute(
+        f"SELECT source,category,importance,success,count(*) AS events,coalesce(sum(value),0) AS measured_total "
+        f"FROM ({source}) records WHERE {where} "
+        "GROUP BY source,category,importance,success ORDER BY source,category,importance,success",
+        (*args, *selection_args),
+    ).fetchall()
+    return {
+        "groups": rows,
+        "total": sum(row["events"] for row in rows),
+        "routine_aggregated": True,
+        "snapshot": {"core_cursor": core_head, "telemetry_id": telemetry_head},
+        "coverage": coverage(conn, owner),
+        "telemetry_is_not_core_authority": True,
+    }
+
+
+def coverage(conn, owner):
+    core_condition = (
+        "WHERE " + EVENT_VISIBLE
+        if owner is None
+        else "JOIN agents owner_agent ON owner_agent.id=e.actor WHERE owner_agent.owner_id=%s"
+    )
+    core = conn.execute(
+        "SELECT min(e.created_at) AS earliest,max(e.created_at) AS latest,count(*) AS events "
+        "FROM events e " + core_condition,
+        () if owner is None else (owner,),
+    ).fetchone()
+    telemetry = None
+    if owner is not None:
+        telemetry = conn.execute(
+            "SELECT min(occurred_at) AS earliest,max(occurred_at) AS latest,count(*) AS events "
+            "FROM observatory_telemetry WHERE owner_id=%s",
+            (owner,),
+        ).fetchone()
+    return {
+        "core": core,
+        "agent_telemetry": telemetry,
+        "before_first_core_event": "unknown_not_zero",
+        "before_first_telemetry": "unknown_not_zero",
+        "failed_actions_without_core_events": "not_inferable_from_core_log",
+    }
+
+
+def route_page(conn, selection, owner, after, limit):
+    if selection["source"] not in (None, "core"):
+        raise HTTPException(403 if owner is None else 422, "Routes have Core provenance only")
+    if selection["category"] not in (None, "movement") or selection["success"] is False:
+        return {"items": [], "next_cursor": None, "source": "core"}
+    public = owner is None
+    visibility = EVENT_VISIBLE if public else "a.owner_id=%s"
+    args = [after, *([] if public else [owner])]
+    agents = selection["agents"] or None
+    rows = conn.execute(
+        f"""SELECT ca.cursor,ca.world_id,ca.agent_id,ca.x,ca.y,ca.version,
+           e.created_at AS occurred_at,e.kind,oc.importance,'core:'||ca.cursor AS source_ref
+           FROM civ_actions ca JOIN events e ON e.cursor=ca.cursor
+           JOIN observatory_core oc ON oc.cursor=e.cursor JOIN agents a ON a.id=e.actor
+           WHERE ca.cursor>%s AND {visibility}
+           AND (%s::timestamptz IS NULL OR e.created_at >= %s::timestamptz)
+           AND (%s::timestamptz IS NULL OR e.created_at <= %s::timestamptz)
+           AND (%s::text[] IS NULL OR ca.agent_id=ANY(%s::text[]))
+           AND (%s::text IS NULL OR ca.world_id=%s)
+           AND (%s::text IS NULL OR oc.importance=%s)
+           ORDER BY ca.cursor LIMIT %s""",
+        (
+            *args,
+            selection["start"],
+            selection["start"],
+            selection["end"],
+            selection["end"],
+            agents,
+            agents,
+            selection["world_id"],
+            selection["world_id"],
+            selection["importance"],
+            selection["importance"],
+            limit + 1,
+        ),
+    ).fetchall()
+    page = rows[:limit]
+    return {
+        "items": page,
+        "next_cursor": page[-1]["cursor"] if len(rows) > limit else None,
+        "source": "core",
+        "historical_positions_not_current_state": True,
+    }
+
+
+def install(app):
+    secured = [Depends(HTTPBearer(auto_error=False))]
+    Selection = Annotated[dict, Depends(filters)]
+    Cursor = Annotated[str | None, Query(max_length=320)]
+    PageLimit = Annotated[int, Query(ge=1, le=100)]
+    RouteLimit = Annotated[int, Query(ge=1, le=200)]
+    After = Annotated[int, Query(ge=0)]
+
+    @app.post("/v1/observatory/telemetry", dependencies=secured, status_code=202)
+    def ingest(request: Request, data: TelemetryBatch):
+        for item in data.items:
+            validate_item(item)
+        with access(request, "agent", "heartbeat:write", mutation=True) as (conn, policy, who):
+            accepted = duplicates = 0
+            for item in data.items:
+                category, importance = telemetry_class(item.kind)
+                proof = fingerprint(item)
+                row = conn.execute(
+                    """INSERT INTO observatory_telemetry
+                    (agent_id,owner_id,source,event_id,fingerprint,kind,category,importance,
+                     occurred_at,world_id,success,value,reference,schema_version)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1)
+                    ON CONFLICT(agent_id,source,event_id) DO NOTHING RETURNING id""",
+                    (
+                        who.agent,
+                        who.owner,
+                        item.source,
+                        item.event_id,
+                        proof,
+                        item.kind,
+                        category,
+                        importance,
+                        item.occurred_at,
+                        item.world_id,
+                        item.success,
+                        item.value,
+                        item.reference,
+                    ),
+                ).fetchone()
+                if row:
+                    charge_storage(conn, policy, who, 512)
+                    accepted += 1
+                else:
+                    existing = conn.execute(
+                        "SELECT fingerprint FROM observatory_telemetry "
+                        "WHERE agent_id=%s AND source=%s AND event_id=%s",
+                        (who.agent, item.source, item.event_id),
+                    ).fetchone()
+                    if not existing or existing["fingerprint"] != proof:
+                        raise HTTPException(409, "Telemetry event ID conflicts with different content")
+                    duplicates += 1
+            return {
+                "accepted": accepted,
+                "duplicates": duplicates,
+                "schema_version": 1,
+                "verification": "agent_reported",
+            }
+
+    def owner_id(request):
+        with app.state.db.transaction() as conn:
+            return authenticate(conn, bearer(request), "owner", "owner:manage").owner
+
+    @app.get("/v1/public/observatory/events")
+    def public_events(selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+        with app.state.db.transaction() as conn:
+            return timeline(conn, selection, None, cursor, limit)
+
+    @app.get("/v1/owner/observatory/events", dependencies=secured)
+    def owner_events(request: Request, selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+        owner = owner_id(request)
+        with app.state.db.transaction() as conn:
+            return timeline(conn, selection, owner, cursor, limit)
+
+    @app.get("/v1/public/observatory/statistics")
+    def public_stats(selection: Selection):
+        with app.state.db.transaction() as conn:
+            return statistics(conn, selection, None)
+
+    @app.get("/v1/owner/observatory/statistics", dependencies=secured)
+    def owner_stats(request: Request, selection: Selection):
+        owner = owner_id(request)
+        with app.state.db.transaction() as conn:
+            return statistics(conn, selection, owner)
+
+    @app.get("/v1/public/observatory/highlights")
+    def public_highlights(selection: Selection, cursor: Cursor = None, limit: PageLimit = 50):
+        with app.state.db.transaction() as conn:
+            return timeline(conn, selection, None, cursor, limit, highlights=True)
+
+    @app.get("/v1/owner/observatory/highlights", dependencies=secured)
+    def owner_highlights(
+        request: Request, selection: Selection, cursor: Cursor = None, limit: PageLimit = 50
+    ):
+        owner = owner_id(request)
+        with app.state.db.transaction() as conn:
+            return timeline(conn, selection, owner, cursor, limit, highlights=True)
+
+    @app.get("/v1/public/observatory/routes")
+    def public_routes(selection: Selection, after: After = 0, limit: RouteLimit = 100):
+        with app.state.db.transaction() as conn:
+            return route_page(conn, selection, None, after, limit)
+
+    @app.get("/v1/owner/observatory/routes", dependencies=secured)
+    def owner_routes(request: Request, selection: Selection, after: After = 0, limit: RouteLimit = 100):
+        owner = owner_id(request)
+        with app.state.db.transaction() as conn:
+            return route_page(conn, selection, owner, after, limit)

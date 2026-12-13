@@ -34,6 +34,27 @@ def endpoint(value):
     return value.rstrip("/")
 
 
+def record_observatory(agent, kind, **metadata):
+    """Best-effort local metadata only; never send network traffic in an agent cycle."""
+    if os.getenv("GENESIS_OBSERVATORY_LOCAL", "0") != "1":
+        return
+    identity = getattr(agent, "identity", None)
+    if not isinstance(identity, dict) or not identity.get("id") or not identity.get("owner_id"):
+        return
+    try:
+        from genesis_sdk.observatory import TelemetryOutbox
+
+        outbox = getattr(agent, "_observatory_outbox", None)
+        if outbox is None:
+            path = os.getenv("GENESIS_OBSERVATORY_OUTBOX", str(agent.file.with_name("observatory.sqlite3")))
+            outbox = TelemetryOutbox(path, identity["id"], identity["owner_id"])
+            agent._observatory_outbox = outbox
+        if not outbox.record(kind, **metadata):
+            agent.log("OBSERVATORY_LOCAL_GAP capacity")
+    except Exception as error:  # noqa: BLE001 - optional telemetry must not stop cognition
+        agent.log("OBSERVATORY_LOCAL_GAP " + type(error).__name__)
+
+
 def prepare(agent):
     from genesis_sdk.runtime import Journal
 
@@ -54,6 +75,7 @@ def prepare(agent):
             identity["id"],
             owner,
         )
+        record_observatory(agent, "agent_online")
     if not hasattr(agent, "_wire_counts"):
         begin_cycle(agent)
     bootstrap = getattr(agent, "_bootstrap_requests", 0)
@@ -159,6 +181,8 @@ def reserve_wire(agent, client, kwargs):
     journal.reserve_many(reservations)
     counts["tokens"] += reserved
     counts[kind] += 1
+    if kind == "model":
+        record_observatory(agent, "provider_request")
 
 
 def budget_readiness():
@@ -292,7 +316,29 @@ def social_call(agent, name, arguments):
             "operations": agent._bridge.catalog(),
             "direct_messages": {"status": "unavailable", "reason": "No current official DM route contract"},
         }
-    return agent._bridge.call(arguments["operation"], arguments["arguments"])
+    operation = arguments["operation"]
+    result = agent._bridge.call(operation, arguments["arguments"])
+    if operation in ("home", "feed", "post", "comments", "search", "communities", "community"):
+        record_observatory(agent, "social_feed_read", source="external_social")
+    elif operation in ("publish", "comment", "verify"):
+        kind = {
+            "publish": "social_post_published",
+            "comment": "social_comment_published",
+            "verify": "social_verified",
+        }[operation]
+        data = result.get("data", {}) if isinstance(result, dict) else {}
+        nested = data.get("post") or data.get("comment") if isinstance(data, dict) else None
+        reference = (
+            nested.get("id")
+            if isinstance(nested, dict)
+            else data.get("id")
+            if isinstance(data, dict)
+            else None
+        )
+        if not isinstance(reference, str) or not reference:
+            reference = result.get("response_sha256") if isinstance(result, dict) else None
+        record_observatory(agent, kind, source="external_social", reference=reference)
+    return result
 
 
 def model_endpoint(agent):

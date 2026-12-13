@@ -96,6 +96,7 @@ def build(repo, output, agent="Tkach"):
         shutil.copy2(source, target)
     shutil.copy2(Path(__file__), output / "maintenance.py")
     shutil.copy2(repo / "tools" / "migrate_social_journal.py", output / "migrate_social_journal.py")
+    shutil.copy2(repo / "tools" / "observatory_relay.py", output / "observatory_relay.py")
     hashes = {p.relative_to(output).as_posix(): digest(p) for p in sorted(output.rglob("*")) if p.is_file()}
     sdk_hashes = {k: v for k, v in hashes.items() if k.startswith("_runtime/genesis_sdk/")}
     sdk_digest = hashlib.sha256(json.dumps(sdk_hashes, sort_keys=True).encode()).hexdigest()
@@ -135,7 +136,15 @@ def archive(release, output):
     return {"agent": manifest["agent"], "archive_sha256": digest(output)}
 
 
-def check(release, app=None, baseline=None, journal=None, social_journal=None, registration_file=None):
+def check(
+    release,
+    app=None,
+    baseline=None,
+    journal=None,
+    social_journal=None,
+    registration_file=None,
+    observatory_outbox=None,
+):
     if baseline and not app:
         raise ValueError("A baseline comparison requires --app")
     if sys.version_info[:2] < (3, 13):
@@ -197,6 +206,15 @@ def check(release, app=None, baseline=None, journal=None, social_journal=None, r
                 social_actual = journal_fingerprint(social_source) if social_source.exists() else None
                 if social_actual != saved["social_journal"]:
                     raise ValueError("Standalone social journal differs from stopped-agent backup")
+            if "observatory_outbox" in saved:
+                observed = (
+                    Path(observatory_outbox)
+                    if observatory_outbox
+                    else Path(saved.get("observatory_outbox_path") or app / "observatory.sqlite3")
+                )
+                actual_outbox = journal_fingerprint(observed) if observed.exists() else None
+                if actual_outbox != saved["observatory_outbox"]:
+                    raise ValueError("Observatory outbox differs from stopped-agent backup")
             for name, expected in saved.get("social_source_files", {}).items():
                 path = (app / name).resolve()
                 if not path.is_relative_to(app.resolve()) or digest(path) != expected:
@@ -214,7 +232,15 @@ def check(release, app=None, baseline=None, journal=None, social_journal=None, r
     }
 
 
-def backup(app, output, journal=None, agent="Tkach", social_journal=None, registration_file=None):
+def backup(
+    app,
+    output,
+    journal=None,
+    agent="Tkach",
+    social_journal=None,
+    registration_file=None,
+    observatory_outbox=None,
+):
     selected = files_for(agent)
     if output.exists() or output.resolve().is_relative_to(app.resolve()):
         raise ValueError("Use a new private backup directory outside the agent directory")
@@ -250,6 +276,23 @@ def backup(app, output, journal=None, agent="Tkach", social_journal=None, regist
         ):
             conn.backup(target)
         social_hash = journal_fingerprint(output / "social.sqlite3")
+    outbox_path = Path(observatory_outbox).resolve() if observatory_outbox else app / "observatory.sqlite3"
+    outbox_hash = None
+    if outbox_path.exists():
+        with closing(readonly(outbox_path)) as conn:
+            binding = conn.execute("SELECT agent_id,owner_id,version FROM meta").fetchall()
+            if (
+                len(binding) != 1
+                or binding[0][2] != 1
+                or (identity and binding[0][0] != identity["agent_id"])
+            ):
+                raise ValueError("Observatory outbox identity/version does not match the agent")
+        with (
+            closing(readonly(outbox_path)) as conn,
+            closing(sqlite3.connect(output / "observatory.sqlite3")) as target,
+        ):
+            conn.backup(target)
+        outbox_hash = journal_fingerprint(output / "observatory.sqlite3")
     registration = None
     if registration_file:
         source_registration = Path(registration_file).resolve()
@@ -308,6 +351,8 @@ def backup(app, output, journal=None, agent="Tkach", social_journal=None, regist
                 "journal_path": str(journal_path.resolve()),
                 "social_journal": social_hash,
                 "social_journal_path": str(social_path.resolve()),
+                "observatory_outbox": outbox_hash,
+                "observatory_outbox_path": str(outbox_path.resolve()),
                 "social_source_files": social_source_files,
                 "registration": registration,
             },
@@ -340,6 +385,7 @@ def main():
     )
     verify.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
     verify.add_argument("--registration-file", type=Path, help="Existing private Moltbook registration JSON")
+    verify.add_argument("--observatory-outbox", type=Path, help="Explicit custom agent telemetry outbox")
     save = sub.add_parser("backup")
     save.add_argument("--app", type=Path, required=True)
     save.add_argument("--output", type=Path, required=True)
@@ -349,6 +395,7 @@ def main():
     )
     save.add_argument("--social-journal", type=Path, help="Existing standalone Nova social journal")
     save.add_argument("--registration-file", type=Path, help="Existing private Moltbook registration JSON")
+    save.add_argument("--observatory-outbox", type=Path, help="Explicit custom agent telemetry outbox")
     args = parser.parse_args()
     if args.command == "build":
         result = build(args.repo, args.output, args.agent)
@@ -356,11 +403,23 @@ def main():
         result = archive(args.release, args.output)
     elif args.command == "check":
         result = check(
-            args.release, args.app, args.baseline, args.journal, args.social_journal, args.registration_file
+            args.release,
+            args.app,
+            args.baseline,
+            args.journal,
+            args.social_journal,
+            args.registration_file,
+            args.observatory_outbox,
         )
     else:
         result = backup(
-            args.app, args.output, args.journal, args.agent, args.social_journal, args.registration_file
+            args.app,
+            args.output,
+            args.journal,
+            args.agent,
+            args.social_journal,
+            args.registration_file,
+            args.observatory_outbox,
         )
     print(json.dumps(result))
 

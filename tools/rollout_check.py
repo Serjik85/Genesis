@@ -16,8 +16,8 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-TARGET = "0005"
-KNOWN = {"0001", "0002", "0003", "0004", TARGET}
+TARGET = "0006"
+KNOWN = {"0001", "0002", "0003", "0004", "0005", TARGET}
 
 
 class AuditError(RuntimeError):
@@ -99,7 +99,7 @@ def verify(conn, saved, require_target=True):
         raise AuditError("Unsupported or empty audit snapshot")
     current = preflight(conn)
     if require_target and current["revision"] != TARGET:
-        raise AuditError("The candidate database is not at revision 0005")
+        raise AuditError("The candidate database is not at revision " + TARGET)
     if not require_target and current["revision"] != saved["revision"]:
         raise AuditError("The restored database revision differs from the baseline")
     for table, expected in saved["tables"].items():

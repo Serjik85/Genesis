@@ -95,7 +95,7 @@ services:
     image: ${GENESIS_CORE_IMAGE:-genesis-core:candidate}
     environment:
       GENESIS_DATABASE_URL: ${GENESIS_MIGRATION_DATABASE_URL:?Set a separate private migration URL}
-    command: [alembic, upgrade, "0005"]
+    command: [alembic, upgrade, "0006"]
     networks: [backend]
     read_only: true
     tmpfs: [/tmp]

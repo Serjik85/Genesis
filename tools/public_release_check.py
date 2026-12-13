@@ -8,13 +8,13 @@ import psycopg
 from pydantic import ValidationError
 
 from genesis.config import Policy
-from tools.rollout_check import AuditError, connection, preflight
+from tools.rollout_check import TARGET, AuditError, connection, preflight
 
 
 def check(conn):
     info = preflight(conn)
-    if info["revision"] != "0005":
-        raise AuditError("Public release requires pinned schema 0005")
+    if info["revision"] != TARGET:
+        raise AuditError("Public release requires pinned schema " + TARGET)
     try:
         policy = Policy.model_validate(
             conn.execute("SELECT value FROM platform_policy WHERE id=1").fetchone()[0]
@@ -38,7 +38,7 @@ def check(conn):
     ).fetchone()
     if any(role) or any(elevated):
         raise AuditError("Use a separate restricted runtime role without DDL, ownership or role memberships")
-    return {"revision": "0005", "registration": "closed", "runtime_role": "restricted"}
+    return {"revision": TARGET, "registration": "closed", "runtime_role": "restricted"}
 
 
 def main():

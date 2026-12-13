@@ -29,6 +29,7 @@ from agent_session import (
     completion,
     guarded_core_write,
     model_endpoint,
+    record_observatory,
     reserve_wire,
     social_call,
 )
@@ -140,10 +141,13 @@ class Agent:
                 raise CycleDeferred(
                     "Daily local budget exhausted", 86400 - int(self._journal.clock()) % 86400
                 ) from None
+            sent_at = time.monotonic()
             try:
                 response = client.request(method, path.lstrip("/"), **kwargs)
 
             except httpx.TransportError:
+                if client is self.llm:
+                    record_observatory(self, "provider_error", success=False)
                 if retryable and attempt < self.max_retries:
                     delay = min(2**attempt, 60)
                     self.log(f"{source} network error. Retry in {delay}s")
@@ -151,6 +155,16 @@ class Agent:
                     continue
 
                 raise APIError(source, 503, 60) from None
+
+            if client is self.llm:
+                record_observatory(
+                    self,
+                    "provider_latency_ms",
+                    value=min(1_000_000_000, int((time.monotonic() - sent_at) * 1000)),
+                    success=response.is_success,
+                )
+                if not response.is_success:
+                    record_observatory(self, "provider_error", success=False)
 
             if response.is_success:
                 if client is self.genesis and not response.content:
@@ -261,6 +275,8 @@ class Agent:
 
         if usage:
             self.log(f"Tokens: {usage.get('total_tokens', '?')}")
+            if not getattr(self, "_gcme", None) and type(usage.get("total_tokens")) is int:
+                record_observatory(self, "model_tokens", value=usage["total_tokens"])
 
         return reply
 
@@ -377,8 +393,10 @@ class Agent:
         self.save()
 
         self.log("Cycle completed")
+        record_observatory(self, "cycle_completed")
 
     def close(self):
+        record_observatory(self, "agent_offline")
         self.genesis.close()
         self.llm.close()
 

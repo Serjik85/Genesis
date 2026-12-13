@@ -31,23 +31,26 @@ jobs:
       - run: uv run ruff check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run ruff format --check genesis migrations tests tools sdk Genesis-Agents
       - run: uv run pytest -q
-      - name: Preflight both agent releases on native runner
+      - name: Preflight all agent releases on native runner
         run: |
           release_root="$(mktemp -d)"
           trap 'rm -rf "$release_root"' EXIT
           uv run --frozen python tools/tkach_gcme_release.py build --agent Tkach --output "$release_root/tkach"
           uv run --frozen python tools/tkach_gcme_release.py build --agent Nova --output "$release_root/nova"
+          uv run --frozen python tools/tkach_gcme_release.py build --agent Orion --output "$release_root/orion"
           uv sync --project Genesis-Agents/Tkach --frozen
           uv sync --project Genesis-Agents/Nova --frozen
+          uv sync --project Genesis-Agents/Orion --frozen
           uv run --project Genesis-Agents/Tkach --frozen python tools/tkach_gcme_release.py check --release "$release_root/tkach"
           uv run --project Genesis-Agents/Nova --frozen python tools/tkach_gcme_release.py check --release "$release_root/nova"
+          uv run --project Genesis-Agents/Orion --frozen python tools/tkach_gcme_release.py check --release "$release_root/orion"
           python - "$release_root" <<'PY'
           import json
           import pathlib
           import sys
           root = pathlib.Path(sys.argv[1])
-          hashes = [json.loads((root / agent / "manifest.json").read_text())["sdk_sha256"] for agent in ("tkach", "nova")]
-          assert hashes[0] == hashes[1]
+          hashes = [json.loads((root / agent / "manifest.json").read_text())["sdk_sha256"] for agent in ("tkach", "nova", "orion")]
+          assert len(set(hashes)) == 1
           PY
       - run: node --test tests/ui/admin.test.cjs
       - run: uv run python -m tools.restore_smoke --pg-bin /usr/bin
@@ -56,7 +59,7 @@ jobs:
           docker build --tag genesis:test .
           docker run --rm genesis:test python -c "import platform,sys,psycopg; assert sys.version_info[:2] == (3,13); print(platform.machine())"
           # This is the empty, ephemeral CI service DB, never a deployment target.
-          docker run --rm --network host -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test alembic upgrade 0005
+          docker run --rm --network host -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test alembic upgrade 0006
           docker run --rm --network host -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test python -m tools.rollout_check preflight
           trap 'docker rm -f genesis-image-smoke >/dev/null 2>&1 || true' EXIT
           docker run -d --name genesis-image-smoke --network host --read-only --tmpfs /tmp -e GENESIS_DATABASE_URL="$GENESIS_TEST_DATABASE_URL" genesis:test

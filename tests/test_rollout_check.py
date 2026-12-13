@@ -32,7 +32,7 @@ def test_snapshot_is_read_only_and_preserves_every_existing_table_across_c_upgra
     command.upgrade(Config("alembic.ini"), "head")
     with connection(db_url) as conn:
         assert verify(conn, json.loads(serialized))["preserved"]
-        assert preflight(conn)["revision"] == "0005"
+        assert preflight(conn)["revision"] == "0006"
     assert client.get("/v1/me", headers=auth(agent)).json()["id"] == agent["id"]
 
 
@@ -67,7 +67,7 @@ def test_c_upgrade_preserves_existing_material_state_and_identity(client, popula
             before = snapshot(conn)
             assert before["tables"]["civ_inventory"]["rows"] > 0
             assert verify(conn, before, require_target=False)["preserved"]
-        command.upgrade(Config("alembic.ini"), "0005")
+        command.upgrade(Config("alembic.ini"), "0006")
         with connection(db_url) as conn:
             assert verify(conn, before)["preserved"]
             with pytest.raises(AuditError, match="revision differs"):

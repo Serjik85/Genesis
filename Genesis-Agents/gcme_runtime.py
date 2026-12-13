@@ -7,7 +7,14 @@ import time
 import uuid
 
 from agent_runtime import compact_result, normalize_calls
-from agent_session import CycleDeferred, budget_readiness, prepare, social_call, social_tools
+from agent_session import (
+    CycleDeferred,
+    budget_readiness,
+    prepare,
+    record_observatory,
+    social_call,
+    social_tools,
+)
 from agent_tools import discover_tools, validate
 
 
@@ -22,6 +29,30 @@ def activity(agent, event, **fields):
     """Only bounded structural metadata reaches host logs."""
     safe = {"event": event, **fields}
     agent.log("GCME_ACTIVITY " + json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
+    if event == "core_tool":
+        record_observatory(
+            agent,
+            "tool_called" if fields.get("outcome") == "success" else "tool_failed",
+            success=fields.get("outcome") == "success",
+            reference=fields.get("name"),
+        )
+    elif event == "local_tool":
+        kind = {"gcme_tools_search": "tool_searched", "gcme_tools_load": "tool_loaded"}.get(
+            fields.get("name"), "tool_called"
+        )
+        record_observatory(agent, kind, success=True, reference=fields.get("name"))
+        if fields.get("name") in ("gcme_state_patch", "gcme_state_write", "gcme_memory_write"):
+            record_observatory(agent, "cognitive_state_updated")
+    elif event == "provider_response":
+        tokens = fields.get("tokens")
+        if type(tokens) is int and tokens >= 0:
+            record_observatory(agent, "model_tokens", value=tokens)
+    elif event == "context_compaction":
+        record_observatory(agent, "cognitive_state_updated", value=fields.get("groups_removed"))
+    elif event in ("cycle_completed", "message_read", "possible_loop"):
+        record_observatory(agent, event)
+    elif event == "evidence_projection_error":
+        record_observatory(agent, "tool_failed", success=False, reference="evidence_projection")
 
 
 def capture_result(store, value, limit=1200):
@@ -499,6 +530,8 @@ class CognitiveRuntime:
         finally:
             self.current_key = None
         clean = sanitize(result, agent.secrets)
+        if confirmed and succeeded and operation and operation[0] == "GET" and operation[1] == "/v1/messages":
+            activity(agent, "message_read")
         action_id = pending_key or uuid.uuid4().hex
         if pending_key and confirmed and operation:
             # The remote mutation has returned. Commit its minimal local receipt
@@ -510,9 +543,7 @@ class CognitiveRuntime:
                 pending = self.store.state("pending_commands")["value"] or {}
                 pending.pop(pending_key, None)
                 self.store._set_state(conn, "pending_commands", pending)
-                record_activity(
-                    self.store, conn, name, operation[0], args, clean, action_id, confirmed=True
-                )
+                record_activity(self.store, conn, name, operation[0], args, clean, action_id, confirmed=True)
         activity(
             agent, "core_tool", name=name, outcome="success" if succeeded else "error", confirmed=confirmed
         )
@@ -528,9 +559,7 @@ class CognitiveRuntime:
                 # The API call may already have mutated the world. Never let
                 # optional evidence projection bypass the receipt transaction.
                 activity(agent, "evidence_projection_error", error_type=type(error).__name__)
-                details.update(
-                    gcd_confirmed_core=bool(confirmed), conditions={}, effects={}, protocols=[]
-                )
+                details.update(gcd_confirmed_core=bool(confirmed), conditions={}, effects={}, protocols=[])
         # Enrich the durable receipt; deterministic local failures clear their pending entry here.
         with self.store.transaction() as conn:
             self.store._owner(conn)
@@ -675,6 +704,17 @@ class CognitiveRuntime:
             private_identity = self.store.state("identity")
             current = self.observation(agent)
             self.development.observe({"world": current})
+            activity_window = self.store.state("activity_window")["value"]
+            feedback_items = activity_window.get("feedback", []) if isinstance(activity_window, dict) else []
+            if not isinstance(feedback_items, list):
+                feedback_items = []
+            for feedback in feedback_items:
+                if isinstance(feedback, dict) and feedback.get("type") in (
+                    "possible_movement_loop",
+                    "possible_no_progress",
+                ):
+                    activity(agent, "possible_loop")
+                    break
             position = current.get("position", {})
             recalled = self.recall.select(
                 world_id=current.get("world_id", "main"),
@@ -697,9 +737,7 @@ class CognitiveRuntime:
                     working={
                         "personal": working,
                         "unresolved_commands": self.store.state("pending_commands"),
-                        "activity_feedback": (self.store.state("activity_window")["value"] or {}).get(
-                            "feedback", []
-                        ),
+                        "activity_feedback": feedback_items,
                     },
                     recent=[
                         {"summary": m["summary"], "verification_status": m["verification_status"]}
@@ -789,3 +827,4 @@ class CognitiveRuntime:
                 activity(agent, "context_compaction", groups_removed=summary["compacted"])
             # Rebuild bounded context with the next active schemas; do not resend a growing transcript.
         agent.log("GCME cycle completed")
+        activity(agent, "cycle_completed")

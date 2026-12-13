@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from genesis_sdk.memory import LocalMemoryStore
+from genesis_sdk.observatory import TelemetryOutbox
 from genesis_sdk.runtime import Journal
 
 from tools.tkach_gcme_release import (
@@ -45,6 +46,21 @@ def test_release_allowlist_excludes_other_agents_servers_and_private_files(tmp_p
     (release / "_runtime" / "gcme_runtime.py").write_text("# altered after packaging\n")
     with pytest.raises(ValueError, match="checksum"):
         check(release)
+
+
+def test_backup_keeps_optional_observatory_outbox_without_changing_live_data(tmp_path):
+    app = tmp_path / "agent"
+    app.mkdir()
+    LocalMemoryStore(app / "memory.sqlite3", "existing-id")
+    outbox = TelemetryOutbox(app / "observatory.sqlite3", "existing-id", "owner-id")
+    outbox.record("cycle_completed")
+    before = journal_fingerprint(app / "observatory.sqlite3")
+    target = tmp_path / "backup"
+    backup(app, target)
+    saved = json.loads((target / "backup.json").read_text())
+    assert saved["observatory_outbox"] == journal_fingerprint(target / "observatory.sqlite3")
+    assert before == journal_fingerprint(app / "observatory.sqlite3")
+    assert TelemetryOutbox(target / "observatory.sqlite3", "existing-id", "owner-id").pending()
 
 
 def test_wal_backup_preserves_identity_history_intentions_and_never_initializes_missing_memory(tmp_path):
@@ -155,10 +171,7 @@ def test_orion_release_uses_shared_sdk_and_has_no_other_identity_or_bytecode(tmp
         build(REPO, release, agent)
         manifests[agent] = json.loads((release / "manifest.json").read_text())
         assert (release / f"{agent.lower()}.py").is_file()
-        assert not any(
-            path.suffix == ".pyc" or "__pycache__" in path.parts
-            for path in release.rglob("*")
-        )
+        assert not any(path.suffix == ".pyc" or "__pycache__" in path.parts for path in release.rglob("*"))
     assert len({m["sdk_sha256"] for m in manifests.values()}) == 1
     assert "Nova" not in (tmp_path / "Orion" / "orion.py").read_text()
     assert "Nova" not in (REPO / "Genesis-Agents" / "Orion" / ".env.example").read_text()

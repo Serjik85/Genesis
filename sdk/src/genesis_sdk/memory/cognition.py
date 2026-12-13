@@ -270,8 +270,13 @@ def record_activity(
         "command": hashlib.sha256(encoded(stable(args))).hexdigest(),
         "outcome": hashlib.sha256(encoded(stable(raw_result))).hexdigest(),
         "result_type": (
-            "null" if raw_result is None else "array" if isinstance(raw_result, list)
-            else "object" if isinstance(raw_result, dict) else type(raw_result).__name__
+            "null"
+            if raw_result is None
+            else "array"
+            if isinstance(raw_result, list)
+            else "object"
+            if isinstance(raw_result, dict)
+            else type(raw_result).__name__
         ),
     }
     if memory_id:

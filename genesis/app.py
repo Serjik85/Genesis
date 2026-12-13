@@ -213,7 +213,7 @@ def create_app(settings=None):
         try:
             with app.state.db.transaction() as conn:
                 row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-                if not row or row["version_num"] != "0005":
+                if not row or row["version_num"] != "0006":
                     raise HTTPException(503, "Migration required")
         except DatabaseError:
             raise HTTPException(503, "Database unavailable")
@@ -474,6 +474,9 @@ def create_app(settings=None):
     from genesis.civilization.social_api import install as install_society
 
     install_society(app)
+    from genesis.observatory import install as install_observatory
+
+    install_observatory(app)
     # Explicit server-reviewed tool metadata. Clients still enforce their own scopes
     # and deny owner/admin/execution paths, rather than exposing the whole schema.
     agent_tools = {

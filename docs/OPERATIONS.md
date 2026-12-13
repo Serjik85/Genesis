@@ -1,5 +1,16 @@
 # Local operations
 
+## Observatory candidate schema 0006 (not deployed)
+
+The [Observatory P0 runbook](OBSERVATORY_FOUNDATION.md) describes the new Core
+projection, optional agent-owned outbox, access boundary and operator-controlled
+`0005 -> 0006` upgrade. The live `genesis_live` schema is still operator-reported
+as `0005`. Use the explicit verified backup target and isolated restore in
+[P0_RELEASE.md](P0_RELEASE.md); migration is never a startup side effect. Do not
+run a new image expecting `0006` against `0005`, or downgrade after new world
+activity. Existing sections below describe prior source releases and their dated
+operational assumptions.
+
 ## Limited P0: reviewed changes, separate operator adoption
 
 [P0 operator procedure](P0_RELEASE.md) supersedes the backup/test-volume warnings

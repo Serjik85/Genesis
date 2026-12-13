@@ -1,5 +1,19 @@
 # Roadmap and unresolved decisions
 
+## Current Observatory P0 foundation (2026-12-13)
+
+The owner has authorized the first [Genesis Observatory foundation](OBSERVATORY_FOUNDATION.md)
+increment. Source now separates authoritative Core events, private agent telemetry
+and unverified external social reports; adds historical projection, bounded API,
+classification and optional agent-local outboxes. This is a candidate release,
+not production acceptance. The production schema remains operator-reported `0005`;
+the candidate schema is `0006`. No agent behavior or world mechanics are changed.
+The previous Observer/Time Machine deferral below is historical: Observatory P0 is
+now active, while the interactive UI, complete Time Machine and subsequent E/F
+requirements remain unfinished. GCME/GSB/GCD, third-party access and functional
+technology requirements remain on the roadmap. The dated priorities below record
+earlier decisions and do not override this authorization.
+
 ## Current authorized P0 and next priorities (2026-12-12)
 
 The owner authorizes only the limited [P0 package](P0_RELEASE.md): explicit backup

@@ -209,7 +209,14 @@ def test_parallel_mutations_accept_every_json_result_shape_and_keep_receipts(gcm
     receipts = agent._gcme.store.state("activity_window")["value"]["actions"]
     assert len(receipts) == 8
     assert [r["result_type"] for r in receipts] == [
-        "object", "array", "str", "int", "bool", "null", "array", "object"
+        "object",
+        "array",
+        "str",
+        "int",
+        "bool",
+        "null",
+        "array",
+        "object",
     ]
     messages = [m for m in inferences[1]["messages"] if m["role"] == "tool"]
     assert [m["tool_call_id"] for m in messages] == [f"mixed-{i}" for i in range(8)]
@@ -243,7 +250,9 @@ def test_confirmed_mutation_receipt_survives_later_memory_processing_failure(gcm
     calls = []
     agent.execute = lambda tool, args: calls.append((tool, args)) or ["confirmed"]
     monkeypatch.setattr(
-        agent._gcme.store, "_put", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("synthetic local write failure"))
+        agent._gcme.store,
+        "_put",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("synthetic local write failure")),
     )
     with pytest.raises(RuntimeError, match="synthetic local write failure"):
         agent._gcme.dispatch(agent, call(name, {"world_id": "main", "body": {}}), 0)
