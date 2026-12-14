@@ -609,6 +609,7 @@ def test_gsa_final_catalog_and_passive_cycle(gcme_agent, monkeypatch):
     monkeypatch.setenv("MOLTBOOK_API_KEY", "synthetic-social-secret")
     logs, polls = [], []
     agent.log = logs.append
+
     def observe(self, limit):
         polls.append(limit)
         return {"unread": 0, "posts": []}

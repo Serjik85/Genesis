@@ -103,7 +103,13 @@ def active_recovery(conn, owner, credential, scope):
         "FROM credentials WHERE id=%s AND owner_id=%s AND role='owner' FOR UPDATE",
         (credential, owner),
     ).fetchone()
-    if not row or row["revoked"] or row["expires_at"] is None or not row["unexpired"] or scope not in row["scopes"]:
+    if (
+        not row
+        or row["revoked"]
+        or row["expires_at"] is None
+        or not row["unexpired"]
+        or scope not in row["scopes"]
+    ):
         raise HTTPException(401, "Recovery credential expired or already used")
 
 
@@ -333,8 +339,14 @@ def install_portal(app):
                 "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' AND NOT revoked RETURNING id",
                 (who.owner,),
             ).fetchall()
-            audit(conn, who.credential, "owner.account_claim", who.owner, None,
-                  {"account_created": True, "recovery": recovery, "owner_credentials_revoked": len(revoked)})
+            audit(
+                conn,
+                who.credential,
+                "owner.account_claim",
+                who.owner,
+                None,
+                {"account_created": True, "recovery": recovery, "owner_credentials_revoked": len(revoked)},
+            )
             return owner_session(conn, who.owner)
 
     @app.post("/v1/owner/recover-password", dependencies=secured)
@@ -354,8 +366,14 @@ def install_portal(app):
                 "UPDATE credentials SET revoked=true WHERE owner_id=%s AND role='owner' AND NOT revoked RETURNING id",
                 (who.owner,),
             ).fetchall()
-            audit(conn, who.credential, "owner.password_recovered", who.owner, None,
-                  {"owner_credentials_revoked": len(revoked), "password_changed": True})
+            audit(
+                conn,
+                who.credential,
+                "owner.password_recovered",
+                who.owner,
+                None,
+                {"owner_credentials_revoked": len(revoked), "password_changed": True},
+            )
             return owner_session(conn, who.owner)
 
     @app.get("/v1/owner/agents/{agent}/activity", dependencies=secured)

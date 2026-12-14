@@ -49,8 +49,9 @@ def check_activity_reports(page, public_origin, origin, enrollment):
             page.fill("#claim-handle", "report-fixture")
             page.fill("#claim-password", secrets.token_hex(16))
             page.click("#claim-owner")
-            with page.expect_response(lambda r: "/credentials?" in r.url), page.expect_response(
-                lambda r: "/activity?" in r.url
+            with (
+                page.expect_response(lambda r: "/credentials?" in r.url),
+                page.expect_response(lambda r: "/activity?" in r.url),
             ):
                 page.locator("#owned-agents button").first.click()
             page.wait_for_load_state("networkidle")

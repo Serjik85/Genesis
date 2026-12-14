@@ -106,8 +106,12 @@ class TelemetryBatch(BaseModel):
 
 def telemetry_class(kind):
     if kind in SOCIAL_KINDS:
-        significant = {"social_post_published", "social_comment_published", "social_verified",
-                       "social_verification_pending"}
+        significant = {
+            "social_post_published",
+            "social_comment_published",
+            "social_verified",
+            "social_verification_pending",
+        }
         return "social_external", "medium" if kind in significant else "routine"
     if kind in TOOL_KINDS:
         return "tools", "low" if kind == "tool_failed" else "routine"
@@ -608,12 +612,19 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             item["measured_total"] += row["measured_total"]
         core = sum(row["events"] for row in selected if row["source"] == "core")
         world_mutations = sum(
-            row["events"] for row in selected
-            if row["source"] == "core" and row.get("category") != "identity" and row.get("success") is not False
+            row["events"]
+            for row in selected
+            if row["source"] == "core"
+            and row.get("category") != "identity"
+            and row.get("success") is not False
         )
         tokens = counts.get("model_tokens", {}).get("measured_total") if private else None
         efficiency_coverage = (
-            "comparable" if private and not partial and tokens is not None and world_mutations
+            "comparable"
+            if private
+            and not partial
+            and tokens is not None
+            and world_mutations
             and counts.get("cycle_started", {}).get("events", 0)
             and counts.get("cycle_completed", {}).get("events", 0)
             else "insufficient"
@@ -634,19 +645,29 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             "confirmed_core_events": core,
             "confirmed_world_mutations": world_mutations,
             "reported_model_tokens": tokens,
-            "tokens_per_confirmed_core_event": round(tokens / core, 2) if efficiency_coverage == "comparable" and core else None,
-            "tokens_per_successful_world_mutation": round(tokens / world_mutations, 2) if efficiency_coverage == "comparable" else None,
+            "tokens_per_confirmed_core_event": round(tokens / core, 2)
+            if efficiency_coverage == "comparable" and core
+            else None,
+            "tokens_per_successful_world_mutation": round(tokens / world_mutations, 2)
+            if efficiency_coverage == "comparable"
+            else None,
             "efficiency_coverage": efficiency_coverage,
             "reported_successful_tools": successes,
             "reported_failed_tools": failures,
             "reported_result_reads": counts.get("strc_read", {}).get("events") if private else None,
             "reported_result_creations": counts.get("strc_created", {}).get("events") if private else None,
-            "reported_context_compactions": counts.get("context_compacted", {}).get("events") if private else None,
+            "reported_context_compactions": counts.get("context_compacted", {}).get("events")
+            if private
+            else None,
             "reported_cycles_completed": counts.get("cycle_completed", {}).get("events") if private else None,
-            "reported_cycle_duration_ms": counts.get("cycle_duration_ms", {}).get("measured_total") if private else None,
+            "reported_cycle_duration_ms": counts.get("cycle_duration_ms", {}).get("measured_total")
+            if private
+            else None,
             "reported_social_operations": {
                 kind: counts[kind]["events"] for kind in sorted(SOCIAL_KINDS & counts.keys())
-            } if private else None,
+            }
+            if private
+            else None,
             "diagnostics": diagnostics,
             "metrics_partial": partial,
         }
@@ -677,11 +698,21 @@ def activity_summaries(buckets, *, private=True):
     return [
         {
             "bucket": key,
-            "counts": counts if private else {"core": counts["core"], "agent_telemetry": None, "external_social": None},
-            "en": f"{counts['core']} confirmed Core events; " +
-                  (f"{counts['agent_telemetry']} agent-reported and {counts['external_social']} external social records." if private else "private telemetry unavailable."),
-            "ru": f"{counts['core']} подтверждённых событий Core; " +
-                  (f"{counts['agent_telemetry']} сообщений агентов и {counts['external_social']} внешних социальных записей." if private else "приватная телеметрия недоступна."),
+            "counts": counts
+            if private
+            else {"core": counts["core"], "agent_telemetry": None, "external_social": None},
+            "en": f"{counts['core']} confirmed Core events; "
+            + (
+                f"{counts['agent_telemetry']} agent-reported and {counts['external_social']} external social records."
+                if private
+                else "private telemetry unavailable."
+            ),
+            "ru": f"{counts['core']} подтверждённых событий Core; "
+            + (
+                f"{counts['agent_telemetry']} сообщений агентов и {counts['external_social']} внешних социальных записей."
+                if private
+                else "приватная телеметрия недоступна."
+            ),
         }
         for key, counts in sorted(grouped.items())
     ]
@@ -690,9 +721,14 @@ def activity_summaries(buckets, *, private=True):
 def compare_activity(first, second):
     """Explicit period deltas, with unavailable metrics left unknown."""
     keys = (
-        "confirmed_core_events", "confirmed_world_mutations", "reported_model_tokens",
-        "reported_successful_tools", "reported_failed_tools", "reported_result_reads",
-        "reported_context_compactions", "reported_cycles_completed",
+        "confirmed_core_events",
+        "confirmed_world_mutations",
+        "reported_model_tokens",
+        "reported_successful_tools",
+        "reported_failed_tools",
+        "reported_result_reads",
+        "reported_context_compactions",
+        "reported_cycles_completed",
     )
 
     def diff(before, after):
@@ -707,15 +743,20 @@ def compare_activity(first, second):
     second_agents = second["analysis"]["agents"]
     first_range, second_range = first.get("range"), second.get("range")
     same_duration = bool(
-        first_range and second_range
+        first_range
+        and second_range
         and first_range["end"] - first_range["start"] == second_range["end"] - second_range["start"]
     )
-    same_agents = {row["id"] for row in first.get("agents", [])} == {row["id"] for row in second.get("agents", [])}
+    same_agents = {row["id"] for row in first.get("agents", [])} == {
+        row["id"] for row in second.get("agents", [])
+    }
     efficiency_comparable = bool(
-        same_duration and same_agents
+        same_duration
+        and same_agents
         and first["analysis"]["combined"].get("efficiency_coverage") == "comparable"
         and second["analysis"]["combined"].get("efficiency_coverage") == "comparable"
-        and not any(first.get("partial", {}).values()) and not any(second.get("partial", {}).values())
+        and not any(first.get("partial", {}).values())
+        and not any(second.get("partial", {}).values())
     )
     return {
         "first": first,

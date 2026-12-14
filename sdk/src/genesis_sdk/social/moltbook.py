@@ -62,7 +62,9 @@ class Moltbook:
             "unread": _count(account.get("unread_notification_count")),
             "karma": _count(account.get("karma"), signed=True),
             "following_count": _count(account.get("following_count", data.get("following_count", following))),
-            "posts": [item for p in posts[:limit] if (item := _activity(p))] if isinstance(posts, list) else None,
+            "posts": [item for p in posts[:limit] if (item := _activity(p))]
+            if isinstance(posts, list)
+            else None,
             "posts_truncated": len(posts) > limit if isinstance(posts, list) else None,
         }
 
@@ -77,13 +79,19 @@ class Moltbook:
             return "failed"
         if any(p.get("verification_status") in ("failed", "rejected", "expired") for p in parts):
             return "failed"
-        if any(p.get("verification_code") or p.get("verification_required") or p.get("verification") or
-               p.get("verification_status") == "pending" for p in parts):
+        if any(
+            p.get("verification_code")
+            or p.get("verification_required")
+            or p.get("verification")
+            or p.get("verification_status") == "pending"
+            for p in parts
+        ):
             return "pending"
         if operation == "verify":
             return "confirmed" if raw.get("success") is True else "unconfirmed"
-        if any(p.get("verification_status") not in (None, "verified", "approved", "not_required")
-               for p in parts):
+        if any(
+            p.get("verification_status") not in (None, "verified", "approved", "not_required") for p in parts
+        ):
             return "unconfirmed"
         if isinstance(item, dict) and _identifier(item.get("id")):
             return "confirmed"

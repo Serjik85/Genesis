@@ -25,9 +25,7 @@ class CycleDeferred(RuntimeError):
 
 def recoverable_storage_capacity(error):
     """Narrow optional-GCME capacity check without importing SDK in Legacy mode."""
-    return type(error).__name__ == "CapacityError" and type(error).__module__.startswith(
-        "genesis_sdk.memory"
-    )
+    return type(error).__name__ == "CapacityError" and type(error).__module__.startswith("genesis_sdk.memory")
 
 
 def endpoint(value):
@@ -85,16 +83,27 @@ def prepare(agent):
         record_observatory(agent, "agent_online")
         if os.getenv("GENESIS_OBSERVATORY_LOCAL", "0") == "1":
             try:
-                runtime_hash = hashlib.sha256(Path(__file__).with_name("gcme_runtime.py").read_bytes()).hexdigest()[:16]
+                runtime_hash = hashlib.sha256(
+                    Path(__file__).with_name("gcme_runtime.py").read_bytes()
+                ).hexdigest()[:16]
                 record_observatory(agent, "runtime_release", reference="runtime:" + runtime_hash)
                 budget_keys = (
-                    "GCME_CONTEXT_BYTES", "GCME_INPUT_TOKEN_ESTIMATE_LIMIT", "GCME_SESSION_BYTES",
-                    "GCME_SESSION_GROUPS", "GCME_SCHEMA_BYTES", "GCME_MEMORY_PAGE_CHARS",
-                    "GCME_STATE_PAGE_CHARS", "MAX_MODEL_REQUESTS", "MAX_OUTPUT_TOKENS",
-                    "TOKEN_BUDGET", "GENESIS_MOTIVATION_ENGINE",
+                    "GCME_CONTEXT_BYTES",
+                    "GCME_INPUT_TOKEN_ESTIMATE_LIMIT",
+                    "GCME_SESSION_BYTES",
+                    "GCME_SESSION_GROUPS",
+                    "GCME_SCHEMA_BYTES",
+                    "GCME_MEMORY_PAGE_CHARS",
+                    "GCME_STATE_PAGE_CHARS",
+                    "MAX_MODEL_REQUESTS",
+                    "MAX_OUTPUT_TOKENS",
+                    "TOKEN_BUDGET",
+                    "GENESIS_MOTIVATION_ENGINE",
                 )
                 budget_config = {key: os.getenv(key) for key in budget_keys}
-                config_hash = hashlib.sha256(json.dumps(budget_config, sort_keys=True).encode()).hexdigest()[:16]
+                config_hash = hashlib.sha256(json.dumps(budget_config, sort_keys=True).encode()).hexdigest()[
+                    :16
+                ]
                 record_observatory(agent, "configuration_fingerprint", reference="config:" + config_hash)
             except OSError:
                 agent.log("OBSERVATORY_LOCAL_GAP release metadata unavailable")
@@ -341,6 +350,7 @@ def social_call(agent, name, arguments):
             "direct_messages": {"status": "unavailable", "reason": "No current official DM route contract"},
         }
     operation = arguments["operation"]
+
     def record(kind, success=None, reference=None):
         record_observatory(agent, kind, source="external_social", success=success, reference=reference)
 

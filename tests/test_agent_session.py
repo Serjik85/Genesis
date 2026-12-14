@@ -340,11 +340,17 @@ def test_social_telemetry_distinguishes_pending_failed_and_confirmed(d_agent, mo
     monkeypatch.setenv("MOLTBOOK_API_KEY", "fixture-social-key")
     prepare(agent)
     events = []
-    monkeypatch.setattr("agent_session.record_observatory",
-                        lambda _, kind, **meta: events.append((kind, meta)))
-    responses = iter([(200, {}, {"your_account": {}}), (403, {}, {}),
-                      (201, {}, {"post": {"id": "p", "verification_status": "pending"}}),
-                      (201, {}, {"comment": {"id": "c"}})])
+    monkeypatch.setattr(
+        "agent_session.record_observatory", lambda _, kind, **meta: events.append((kind, meta))
+    )
+    responses = iter(
+        [
+            (200, {}, {"your_account": {}}),
+            (403, {}, {}),
+            (201, {}, {"post": {"id": "p", "verification_status": "pending"}}),
+            (201, {}, {"comment": {"id": "c"}}),
+        ]
+    )
     agent._bridge.transport = lambda *args: next(responses)
 
     def invoke(operation, **args):
@@ -356,7 +362,11 @@ def test_social_telemetry_distinguishes_pending_failed_and_confirmed(d_agent, mo
     invoke("publish", submolt_name="general", title="test", content="synthetic text")
     invoke("comment", id="p", content="synthetic comment")
     assert [kind for kind, _ in events] == [
-        "social_feed_read", "social_operation_failed", "social_publication_attempt",
-        "social_verification_pending", "social_publication_attempt", "social_comment_published",
+        "social_feed_read",
+        "social_operation_failed",
+        "social_publication_attempt",
+        "social_verification_pending",
+        "social_publication_attempt",
+        "social_comment_published",
     ]
     assert events[1][1]["success"] is False and "synthetic" not in str(events)

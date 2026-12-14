@@ -157,23 +157,33 @@ def test_owner_telemetry_is_reported_but_never_public(client, population, db_url
     assert six_hours.status_code == 200
     assert six_hours.json()["analysis"]["agents"][agents[0]["id"]]["reported_model_tokens"] == 123
     assert six_hours.json()["experiment_metadata"] == []
-    assert client.get(
-        "/v1/owner/observatory/report",
-        headers=owner_auth(owner[0], db_url),
-        params={"period": "since_previous"},
-    ).status_code == 422
-    assert client.get(
-        "/v1/owner/observatory/report",
-        headers=owner_auth(owner[0], db_url),
-        params={"period": "since_previous", "since": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
-    ).status_code == 422
+    assert (
+        client.get(
+            "/v1/owner/observatory/report",
+            headers=owner_auth(owner[0], db_url),
+            params={"period": "since_previous"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/v1/owner/observatory/report",
+            headers=owner_auth(owner[0], db_url),
+            params={"period": "since_previous", "since": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
+        ).status_code
+        == 422
+    )
     current = period()
     compared = client.get(
         "/v1/owner/observatory/comparison",
         headers=owner_auth(owner[0], db_url),
-        params={"first_start": current["start"], "first_end": current["end"],
-                "second_start": current["start"], "second_end": current["end"],
-                "agent_id": agents[0]["id"]},
+        params={
+            "first_start": current["start"],
+            "first_end": current["end"],
+            "second_start": current["start"],
+            "second_end": current["end"],
+            "agent_id": agents[0]["id"],
+        },
     )
     assert compared.status_code == 200
     assert compared.json()["delta"]["confirmed_core_events"] == 0

@@ -171,7 +171,11 @@ class Bridge:
         headers = {k.lower(): v for k, v in headers.items()}
         if status == 429:
             try:
-                seconds = float(headers.get("retry-after", raw.get("retry_after_seconds", 3600) if isinstance(raw, dict) else 3600))
+                seconds = float(
+                    headers.get(
+                        "retry-after", raw.get("retry_after_seconds", 3600) if isinstance(raw, dict) else 3600
+                    )
+                )
                 self.journal.defer(self.adapter.name, min(604800, max(60, seconds)))
             except (TypeError, ValueError, OverflowError):
                 self.journal.defer(self.adapter.name, 3600)

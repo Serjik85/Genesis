@@ -45,9 +45,13 @@ def test_memory_and_working_pages_default_to_1000_unicode_characters(tmp_path):
         assert len(page["text"]) == 1000
         assert page["next_offset"] == 1000
         assert page["total_chars"] > 1000
-    assert runtime.local("gcme_memory_read", {"id": key, "fields": ["summary"]})["selected"] == {"summary": "history"}
+    assert runtime.local("gcme_memory_read", {"id": key, "fields": ["summary"]})["selected"] == {
+        "summary": "history"
+    }
     store.set_state("working", {"goals": ["explore"], "notes": "界" * 2000})
-    assert runtime.local("gcme_state_read", {"key": "working", "fields": ["goals"]})["selected"] == {"goals": ["explore"]}
+    assert runtime.local("gcme_state_read", {"key": "working", "fields": ["goals"]})["selected"] == {
+        "goals": ["explore"]
+    }
 
 
 def test_motivation_is_optional_and_does_not_change_personal_state(tmp_path):
@@ -79,8 +83,7 @@ def test_catalog_activation_survives_restart_but_revocation_wins(tmp_path):
     names = ("world_move", "world_gather")
     operations = {name: ("POST", "/v1/" + name, {}) for name in names}
     tools = [
-        {"function": {"name": name, "description": name, "parameters": {"type": "object"}}}
-        for name in names
+        {"function": {"name": name, "description": name, "parameters": {"type": "object"}}} for name in names
     ]
     first = CognitiveRuntime.__new__(CognitiveRuntime)
     first.store, first.catalog = store, None
@@ -100,10 +103,34 @@ def test_activity_analyzer_separates_confirmed_events_from_private_telemetry():
     agent = "a" * 32
     rows = [
         {"agent_id": agent, "kind": "civilization.moved", "source": "core", "events": 2, "measured_total": 0},
-        {"agent_id": agent, "kind": "model_tokens", "source": "agent_telemetry", "events": 1, "measured_total": 500},
-        {"agent_id": agent, "kind": "possible_loop", "source": "agent_telemetry", "events": 1, "measured_total": 0},
-        {"agent_id": agent, "kind": "cycle_started", "source": "agent_telemetry", "events": 1, "measured_total": 0},
-        {"agent_id": agent, "kind": "cycle_completed", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+        {
+            "agent_id": agent,
+            "kind": "model_tokens",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 500,
+        },
+        {
+            "agent_id": agent,
+            "kind": "possible_loop",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 0,
+        },
+        {
+            "agent_id": agent,
+            "kind": "cycle_started",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 0,
+        },
+        {
+            "agent_id": agent,
+            "kind": "cycle_completed",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 0,
+        },
     ]
     private = analyze_activity(rows, [agent], True)["agents"][agent]
     assert private["confirmed_core_events"] == 2
@@ -114,10 +141,34 @@ def test_activity_analyzer_separates_confirmed_events_from_private_telemetry():
     assert incomplete["efficiency_coverage"] == "insufficient"
     assert incomplete["tokens_per_successful_world_mutation"] is None
     split = [
-        {"agent_id": "b" * 32, "kind": "civilization.moved", "source": "core", "events": 1, "measured_total": 0},
-        {"agent_id": agent, "kind": "model_tokens", "source": "agent_telemetry", "events": 1, "measured_total": 500},
-        {"agent_id": agent, "kind": "cycle_started", "source": "agent_telemetry", "events": 1, "measured_total": 0},
-        {"agent_id": agent, "kind": "cycle_completed", "source": "agent_telemetry", "events": 1, "measured_total": 0},
+        {
+            "agent_id": "b" * 32,
+            "kind": "civilization.moved",
+            "source": "core",
+            "events": 1,
+            "measured_total": 0,
+        },
+        {
+            "agent_id": agent,
+            "kind": "model_tokens",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 500,
+        },
+        {
+            "agent_id": agent,
+            "kind": "cycle_started",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 0,
+        },
+        {
+            "agent_id": agent,
+            "kind": "cycle_completed",
+            "source": "agent_telemetry",
+            "events": 1,
+            "measured_total": 0,
+        },
     ]
     combined = analyze_activity(split, [agent, "b" * 32], True)["combined"]
     assert combined["efficiency_coverage"] == "insufficient"
@@ -152,8 +203,12 @@ def test_hourly_summary_preserves_core_and_telemetry_provenance():
 
 
 def test_period_comparison_keeps_missing_private_metrics_unknown():
-    before = {"analysis": {"combined": {"confirmed_core_events": 2, "reported_model_tokens": None}, "agents": {}}}
-    after = {"analysis": {"combined": {"confirmed_core_events": 5, "reported_model_tokens": None}, "agents": {}}}
+    before = {
+        "analysis": {"combined": {"confirmed_core_events": 2, "reported_model_tokens": None}, "agents": {}}
+    }
+    after = {
+        "analysis": {"combined": {"confirmed_core_events": 5, "reported_model_tokens": None}, "agents": {}}
+    }
     compared = compare_activity(before, after)
     assert compared["delta"]["confirmed_core_events"] == 3
     assert compared["delta"]["reported_model_tokens"] is None
@@ -164,11 +219,20 @@ def test_efficiency_comparison_requires_equal_periods_and_matching_coverage():
     from datetime import UTC, datetime, timedelta
 
     start = datetime(2026, 1, 1, tzinfo=UTC)
+
     def sample(begin, end, coverage="comparable"):
-        metrics = {"confirmed_core_events": 2, "reported_model_tokens": 500,
-                   "efficiency_coverage": coverage, "tokens_per_successful_world_mutation": 250}
-        return {"range": {"start": begin, "end": end}, "agents": [{"id": "a"}],
-                "analysis": {"combined": metrics, "agents": {"a": metrics}}, "partial": {"agent_kinds": False}}
+        metrics = {
+            "confirmed_core_events": 2,
+            "reported_model_tokens": 500,
+            "efficiency_coverage": coverage,
+            "tokens_per_successful_world_mutation": 250,
+        }
+        return {
+            "range": {"start": begin, "end": end},
+            "agents": [{"id": "a"}],
+            "analysis": {"combined": metrics, "agents": {"a": metrics}},
+            "partial": {"agent_kinds": False},
+        }
 
     first = sample(start, start + timedelta(hours=1))
     second = sample(start + timedelta(hours=1), start + timedelta(hours=2))

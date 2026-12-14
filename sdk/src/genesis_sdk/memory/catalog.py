@@ -95,7 +95,10 @@ class ToolCatalog:
         if len(encoded([self.schemas[n] for n in requested])) > self.max_schema_bytes:
             raise ContextBudgetExceeded("Requested tool schemas exceed budget; load a smaller selection")
         active = requested + [n for n in self.active if n not in requested]
-        while len(active) > self.max_active or len(encoded([self.schemas[n] for n in active])) > self.max_schema_bytes:
+        while (
+            len(active) > self.max_active
+            or len(encoded([self.schemas[n] for n in active])) > self.max_schema_bytes
+        ):
             active.pop()
         self.active = active
         return {"loaded": names, "active": active, "schemas": [self.schemas[n] for n in names]}

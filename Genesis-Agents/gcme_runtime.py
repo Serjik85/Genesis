@@ -219,8 +219,11 @@ LOCAL_TOOLS = [
     schema(
         "gcme_memory_read",
         "Read a private historical memory in bounded Unicode-safe pages (default 1000 characters).",
-        {"id": STRING, "offset": {"type": "integer", "minimum": 0},
-         "fields": {"type": "array", "items": STRING, "minItems": 1, "maxItems": 8}},
+        {
+            "id": STRING,
+            "offset": {"type": "integer", "minimum": 0},
+            "fields": {"type": "array", "items": STRING, "minItems": 1, "maxItems": 8},
+        },
         ["id"],
     ),
     schema(
@@ -457,8 +460,7 @@ class CognitiveRuntime:
                 selected = {field: memory[field] for field in fields}
                 if len(json.dumps(selected, ensure_ascii=False).encode()) > 4000:
                     raise ValueError("Selected memory fields exceed 4000 bytes; use paged reading")
-                return {"id": memory["id"], "historical": True,
-                        "selected": selected}
+                return {"id": memory["id"], "historical": True, "selected": selected}
             text = json.dumps(memory, ensure_ascii=False)
             offset = args.get("offset", 0)
             page_size = min(4000, max(100, int(os.getenv("GCME_MEMORY_PAGE_CHARS", "1000"))))
@@ -487,7 +489,13 @@ class CognitiveRuntime:
                         "context_type": "untrusted_historical_tool_result",
                         "authoritative_for_current_world": False,
                     }
-            return {"result_id": args["result_id"], "error": {"code": "result_expired", "message": "Result detail expired or belongs to another agent"}}
+            return {
+                "result_id": args["result_id"],
+                "error": {
+                    "code": "result_expired",
+                    "message": "Result detail expired or belongs to another agent",
+                },
+            }
         if name == "gcme_memory_write":
             return {"id": self.continuity.remember(**args), "verification_status": "agent_reported"}
         if name == "gcme_state_read":
@@ -539,9 +547,15 @@ class CognitiveRuntime:
                 try:
                     result = social_call(agent, name, args)
                 except Exception as error:  # noqa: BLE001 - never disclose provider errors or record Core actions
-                    activity(agent, "social_tool", name=name, outcome="failed", error_type=type(error).__name__)
-                    return {"error": {"code": "social_operation_failed",
-                                      "message": "Check permissions, quotas and receipts before any retry."}}
+                    activity(
+                        agent, "social_tool", name=name, outcome="failed", error_type=type(error).__name__
+                    )
+                    return {
+                        "error": {
+                            "code": "social_operation_failed",
+                            "message": "Check permissions, quotas and receipts before any retry.",
+                        }
+                    }
                 activity(
                     agent,
                     "social_tool",
@@ -557,7 +571,9 @@ class CognitiveRuntime:
                 activity(agent, "local_tool", name=name, outcome="returned")
                 return result
             if name not in self.catalog.active or (advertised is not None and name not in advertised):
-                raise ValueError("Tool schema was not advertised for this model response; load it and use it in the next response")
+                raise ValueError(
+                    "Tool schema was not advertised for this model response; load it and use it in the next response"
+                )
             validate(args, self.catalog.operations[name][2]["argument_schema"])
             operation = self.catalog.operations[name]
             protocols = self.development.protocols(name, args.get("world_id"))
@@ -881,11 +897,21 @@ class CognitiveRuntime:
                     result = (
                         self.dispatch(agent, call, call_index, advertised)
                         if call_index < 8
-                        else {"error": {"code": "tool_call_limit", "message": "At most eight actions per model response"}}
+                        else {
+                            "error": {
+                                "code": "tool_call_limit",
+                                "message": "At most eight actions per model response",
+                            }
+                        }
                     )
                 except Exception as error:  # noqa: BLE001 - never replay a possibly confirmed mutation
                     activity(agent, "runtime_recovery", error_type=type(error).__name__)
-                    result = {"error": {"code": "local_processing_failed", "message": "Tool outcome may require reconciliation; no automatic replay"}}
+                    result = {
+                        "error": {
+                            "code": "local_processing_failed",
+                            "message": "Tool outcome may require reconciliation; no automatic replay",
+                        }
+                    }
                 from genesis_sdk.memory.migration import sanitize
 
                 tool_name = call["function"]["name"]
@@ -894,7 +920,13 @@ class CognitiveRuntime:
                     # A read page is a view of an existing item, never a new STRC item.
                     presented = clean_result
                     if tool_name == "gcme_result_read":
-                        activity(agent, "strc_read", result_id=clean_result.get("result_id") if isinstance(clean_result, dict) else None)
+                        activity(
+                            agent,
+                            "strc_read",
+                            result_id=clean_result.get("result_id")
+                            if isinstance(clean_result, dict)
+                            else None,
+                        )
                 else:
                     presented = capture_result(
                         self.store,
@@ -926,5 +958,7 @@ class CognitiveRuntime:
                 activity(agent, "context_compaction", groups_removed=summary["compacted"])
             # Rebuild bounded context with the next active schemas; do not resend a growing transcript.
         agent.log("GCME cycle completed")
-        activity(agent, "cycle_duration", duration_ms=min(1_000_000_000, int((time.monotonic() - started) * 1000)))
+        activity(
+            agent, "cycle_duration", duration_ms=min(1_000_000_000, int((time.monotonic() - started) * 1000))
+        )
         activity(agent, "cycle_completed")

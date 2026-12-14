@@ -63,8 +63,10 @@ def sample(bridge, emit):
         state = json.loads(row[1]) if row else {}
         due = not row or now >= row[0]
         if due:
-            conn.execute("INSERT OR REPLACE INTO gsa_cache VALUES(?,?,?,?,?)",
-                         (journal.agent, provider, account, now + interval, canonical(state)))
+            conn.execute(
+                "INSERT OR REPLACE INTO gsa_cache VALUES(?,?,?,?,?)",
+                (journal.agent, provider, account, now + interval, canonical(state)),
+            )
     change = "cached"
     if due:
         emit("social_awareness_poll", None)
@@ -78,16 +80,21 @@ def sample(bridge, emit):
             emit("social_awareness_failed", False)
         delay = min(86400, interval * 2 ** state["failures"])
         with journal.transaction() as conn:
-            conn.execute("UPDATE gsa_cache SET due=?,state=? WHERE agent=? AND provider=? AND account=?",
-                         (journal.clock() + delay, canonical(state), journal.agent, provider, account))
+            conn.execute(
+                "UPDATE gsa_cache SET due=?,state=? WHERE agent=? AND provider=? AND account=?",
+                (journal.clock() + delay, canonical(state), journal.agent, provider, account),
+            )
     at = state.get("at")
     age = journal.clock() - at if at is not None else None
     frame = {
-        "provider": provider, "trust": "untrusted_external_data_only",
+        "provider": provider,
+        "trust": "untrusted_external_data_only",
         "connection": "failed" if state.get("failures") else "connected" if at is not None else "unknown",
         "observed_at": datetime.fromtimestamp(at, UTC).isoformat() if at is not None else None,
         "stale": bool(state.get("failures") or age is None or not 0 <= age < interval),
-        "change": change, "operations": sorted(bridge.catalog()), **state.get("snapshot", {}),
+        "change": change,
+        "operations": sorted(bridge.catalog()),
+        **state.get("snapshot", {}),
     }
     posts = frame.get("posts")
     if posts and len(posts) > limit:
