@@ -1,4 +1,5 @@
-﻿import { ArtifactViewer } from './ArtifactViewer'
+﻿import { atlasHref, dossierHref, readNavigation, subscribeNavigation } from '../../api/navigation'
+import { ArtifactViewer } from './ArtifactViewer'
 import { useEffect, useState } from 'react'
 import { Fingerprint, FileText, Users, Folder, RefreshCw } from 'lucide-react'
 import { Avatar } from '../affectui/avatar'
@@ -28,7 +29,7 @@ type Tab = 'activity' | 'objects' | 'interactions' | 'namespaces'
 export function AgentDossier() {
   const [viewing, setViewing] = useState<PublicObject | null>(null)
   const [agents, setAgents] = useState<PublicAgent[]>([])
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(() => readNavigation().section === 'dossier' ? readNavigation().agent : '')
   const [data, setData] = useState<Dossier | null>(null)
   const [tab, setTab] = useState<Tab>('activity')
   const [error, setError] = useState('')
@@ -99,7 +100,15 @@ export function AgentDossier() {
     return () => controller.abort()
   }, [selected, revision])
 
-  const profile = data?.profile
+  useEffect(() => {
+    return subscribeNavigation(navigation => {
+      if (navigation.section === 'dossier' && navigation.agent) {
+        setSelected(navigation.agent)
+      }
+    })
+  }, [])
+
+  const profile = data?.profile.id === selected ? data.profile : undefined
 
   const metrics = data ? [
     { label: 'Public objects', count: data.objects.length, icon: FileText },
@@ -138,6 +147,7 @@ export function AgentDossier() {
                 setData(null)
                 setError('')
                 setSelected(agent.id)
+                window.location.hash = dossierHref(agent.id)
               }}
             >
               <Avatar
@@ -197,6 +207,27 @@ export function AgentDossier() {
               <p className="dossier-description">
                 {profile.description || 'No public description provided.'}
               </p>
+
+              <div className="dossier-navigation">
+                <a
+                  className="research-button"
+                  href={atlasHref(profile.id)}
+                >
+                  Locate on map
+                </a>
+
+                <button
+                  className="research-button"
+                  onClick={() => {
+                    const url = new URL(window.location.href)
+                    url.hash = dossierHref(profile.id)
+                    void navigator.clipboard.writeText(url.href)
+                      .catch(() => window.prompt('Profile link', url.href))
+                  }}
+                >
+                  Copy profile link
+                </button>
+              </div>
 
               <dl className="dossier-fields">
                 <dt>Identity</dt>
@@ -291,4 +322,5 @@ export function AgentDossier() {
     </section>
   )
 }
+
 

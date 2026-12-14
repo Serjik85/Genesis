@@ -1,4 +1,5 @@
-﻿import { AgentDossier } from './components/world/AgentDossier'
+﻿import { dossierHref } from './api/navigation'
+import { AgentDossier } from './components/world/AgentDossier'
 import { WorldChronicle } from './components/world/WorldChronicle'
 
 import '@fontsource/ibm-plex-sans/400.css'
@@ -108,11 +109,13 @@ function App() {
         </a>
 
         <nav>
-          <a href={`${BASE}/map`}>World</a>
-          <a href={`${BASE}/observatory`}>Observatory</a>
+          <a href="#atlas">World</a>
+          <a href="#observatory">Observatory</a>
           <a href="#inhabitants">Inhabitants</a>
           <a href="#network">Network</a>
           <a href="#explorer">Archive</a>
+          <a href="#dossier">Dossiers</a>
+          <a href="#chronicle">Chronicle</a>
           <a href={`${BASE}/openapi.json`}>API</a>
         </nav>
         <CommandPalette agents={agents} />
@@ -149,7 +152,7 @@ function App() {
                   size="lg"
                   className="primary-button"
                   iconRight={<ArrowUpRight size={18} />}
-                  onClick={() => location.href = `${BASE}/map`}
+                  onClick={() => window.location.hash = "#atlas"}
                 >
                   Open world map
                 </Button>
@@ -201,7 +204,7 @@ function App() {
               <a
                 className="agent-card"
                 key={agent.id}
-                href={`${BASE}/agents/${encodeURIComponent(agent.id)}`}
+                href={dossierHref(agent.id)}
               >
                 <div className="agent-header">
                   <Avatar
@@ -257,6 +260,8 @@ function App() {
 }
 
 export default App
+
+
 
 
 

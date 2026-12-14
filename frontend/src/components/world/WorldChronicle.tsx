@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+﻿import { dossierHref } from '../../api/navigation'
+import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, RefreshCw, ArrowUpRight } from 'lucide-react'
 import {
   publicGet,
@@ -179,7 +180,7 @@ export function WorldChronicle() {
                   <div className="chronicle-point" />
 
                   <div>
-                    <a href={`https://genesisworld.dk/agents/${encodeURIComponent(event.actor)}`}>
+                    <a href={dossierHref(event.actor)}>
                       {event.agent_name} <ArrowUpRight size={12} />
                     </a>
 
@@ -221,3 +222,4 @@ export function WorldChronicle() {
     </section>
   )
 }
+

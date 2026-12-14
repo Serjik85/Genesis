@@ -1,4 +1,5 @@
-﻿import { HistoryReplay, type ReplayPoint } from './HistoryReplay'
+﻿import { dossierHref, subscribeNavigation } from '../../api/navigation'
+import { HistoryReplay, type ReplayPoint } from './HistoryReplay'
 import { drawTerrain } from './terrainRenderer'
 import { useEffect, useRef, useState } from 'react'
 import { Crosshair, LocateFixed, Route, Map, Plus, Minus, Maximize, Navigation } from 'lucide-react'
@@ -76,6 +77,7 @@ function agentColor(agent: Agent) {
 }
 
 export function WorldAtlas() {
+  const [pendingLocate, setPendingLocate] = useState('')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const atlasRef = useRef<HTMLElement>(null)
 
@@ -276,6 +278,14 @@ export function WorldAtlas() {
       }
     }
   }, [tiles, agents, history, showGrid, showRoutes, selected])
+
+  useEffect(() => {
+    return subscribeNavigation(navigation => {
+      if (navigation.section === 'atlas' && navigation.agent) {
+        setPendingLocate(navigation.agent)
+      }
+    })
+  }, [])
 
   const tracked = agents.find(agent => agent.agent_id === camera.following)
 
@@ -538,7 +548,7 @@ export function WorldAtlas() {
                 </dd>
               </dl>
 
-              <a href={`https://genesisworld.dk/agents/${encodeURIComponent(current.agent_id)}`}>
+              <a href={dossierHref(current.agent_id)}>
                 Open agent dossier
               </a>
             </div>
@@ -553,6 +563,31 @@ export function WorldAtlas() {
             />
           )}
 
+          {pendingLocate && (
+            <div className="research-note">
+              {agents.some(agent => agent.agent_id === pendingLocate)
+                ? (
+                  <button
+                    className="research-button"
+                    onClick={() => {
+                      const target = agents.find(
+                        agent => agent.agent_id === pendingLocate
+                      )
+
+                      if (target) locateAgent(target)
+
+                      setPendingLocate('')
+                    }}
+                  >
+                    <Crosshair size={15} /> Locate requested inhabitant
+                  </button>
+                )
+                : online
+                  ? 'Requested inhabitant has no loaded public position.'
+                  : 'Awaiting spatial data...'}
+            </div>
+          )}
+
           <div className="atlas-update">
             {updated
               ? `LAST SYNC ${updated.toISOString().slice(11, 19)} UTC`
@@ -563,6 +598,8 @@ export function WorldAtlas() {
     </section>
   )
 }
+
+
 
 
 

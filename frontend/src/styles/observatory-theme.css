@@ -1925,3 +1925,27 @@ body,
   }
 }
 
+
+/* CONNECTED RESEARCH NAVIGATION */
+
+.dossier-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.dossier-navigation a {
+  text-decoration: none;
+}
+
+#atlas,
+#dossier,
+#chronicle,
+#explorer,
+#network,
+#observatory,
+#inhabitants {
+  scroll-margin-top: 110px;
+}
+
