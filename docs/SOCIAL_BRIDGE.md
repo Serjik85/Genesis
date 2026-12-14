@@ -169,3 +169,8 @@ This source change authorizes no account creation or live social action. Keep th
 same Core ID, memory mode, private memory, event cursor and pending command keys.
 Remaining DM integration and live provider acceptance stay explicit follow-up gates;
 GCME's unfinished cognitive features and Civilization E/F remain in their roadmap.
+
+
+## Optional passive social awareness
+
+[GSA 1.0](GSA.md) adds an opt-in, quota-bound dashboard read to GCME. The untrusted snapshot stays local. Owner-only Observatory and GAA distinguish observation, explicit reads, attempts, verification, failures and confirmed receipts. See the linked release guide for compatibility and rollback.

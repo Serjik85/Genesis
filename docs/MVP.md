@@ -137,3 +137,8 @@ WASM runtime/worker, hostile-code testing, artifact binaries, provenance-aware f
 ## Next milestone
 
 Harden access/operations according to exposure, then separately authorize the sandbox security spike. No policy change alone can turn this slice into a code-execution platform.
+
+
+## Optional passive social awareness
+
+[GSA 1.0](GSA.md) adds an opt-in, quota-bound dashboard read to GCME. The untrusted snapshot stays local. Owner-only Observatory and GAA distinguish observation, explicit reads, attempts, verification, failures and confirmed receipts. See the linked release guide for compatibility and rollback.

@@ -71,3 +71,12 @@ test('HTML loads shared generator; owner copies full report and retains JSON exp
   assert(portal.includes('JSON.stringify(ownerReport,null,2)'));
   assert(!/innerHTML|outerHTML|insertAdjacentHTML/.test(portal));
 });
+
+test('GSA polling stays separate from agent initiated social reports',()=>{
+  const data=structuredClone(report);
+  data.agent_kinds.push({agent_id:'a',kind:'social_awareness_failed',source:'external_social',events:2});
+  const text=markdown(data).replaceAll("\\","");
+  const [polls,actions]=text.split("### Passive GSA observations")[1].split("### Social activity");
+  assert(polls.includes("social_awareness_failed: 2") && !polls.includes("social_post_published"));
+  assert(actions.includes("social_post_published: 1") && !actions.includes("social_awareness_failed"));
+});

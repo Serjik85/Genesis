@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import ClassVar
 from urllib.parse import urlencode
 
@@ -18,7 +19,76 @@ class Route:
     category: str = "read"
 
 
+def _count(value, *, signed=False):
+    if type(value) is int and (signed or value >= 0) and abs(value) < 2**53:
+        return value
+    return None
+
+
+def _identifier(value):
+    return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", value) else None
+
+
+def _activity(post):
+    if not isinstance(post, dict) or not (key := _identifier(post.get("post_id"))):
+        return None
+    when = post.get("latest_at")
+    try:
+        parsed = datetime.fromisoformat(when) if isinstance(when, str) and len(when) <= 40 else None
+    except ValueError:
+        parsed = None
+    names = post.get("latest_commenters")
+    return {
+        "post_id": key,
+        "notifications": _count(post.get("new_notification_count")),
+        "latest_at": parsed.isoformat() if parsed and parsed.tzinfo else None,
+        "commenters": [name for name in names[:3] if _identifier(name)] if isinstance(names, list) else None,
+    }
+
+
 class Moltbook:
+    observation_operation = "home"
+
+    @staticmethod
+    def observation(raw, limit):
+        data = raw.get("data", raw)
+        if not isinstance(data, dict) or not isinstance(data.get("your_account"), dict):
+            raise TypeError("Invalid home dashboard")
+        account = data["your_account"]
+        feed = data.get("posts_from_accounts_you_follow")
+        following = feed.get("total_following") if isinstance(feed, dict) else None
+        posts = data.get("activity_on_your_posts")
+        return {
+            "unread": _count(account.get("unread_notification_count")),
+            "karma": _count(account.get("karma"), signed=True),
+            "following_count": _count(account.get("following_count", data.get("following_count", following))),
+            "posts": [item for p in posts[:limit] if (item := _activity(p))] if isinstance(posts, list) else None,
+            "posts_truncated": len(posts) > limit if isinstance(posts, list) else None,
+        }
+
+    @staticmethod
+    def publication_status(operation, raw):
+        data = raw.get("data", raw)
+        if not isinstance(data, dict):
+            return "unconfirmed"
+        item = data.get("post" if operation == "publish" else "comment", data)
+        parts = [part for part in (raw, data, item) if isinstance(part, dict)]
+        if any(p.get("error") or p.get("success") is False for p in parts):
+            return "failed"
+        if any(p.get("verification_status") in ("failed", "rejected", "expired") for p in parts):
+            return "failed"
+        if any(p.get("verification_code") or p.get("verification_required") or p.get("verification") or
+               p.get("verification_status") == "pending" for p in parts):
+            return "pending"
+        if operation == "verify":
+            return "confirmed" if raw.get("success") is True else "unconfirmed"
+        if any(p.get("verification_status") not in (None, "verified", "approved", "not_required")
+               for p in parts):
+            return "unconfirmed"
+        if isinstance(item, dict) and _identifier(item.get("id")):
+            return "confirmed"
+        return "unconfirmed"
+
     name = "moltbook"
     origin = "https://www.moltbook.com/api/v1"
     routes: ClassVar[dict] = {

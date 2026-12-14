@@ -292,7 +292,7 @@ def guarded_core_write(agent, name, args, invoke):
 
 def social_tools(agent):
     bridge = getattr(agent, "_bridge", None)
-    if bridge is None:
+    if bridge is None or not bridge.catalog():
         return []
 
     def tool(name, description, properties, required):
@@ -341,27 +341,33 @@ def social_call(agent, name, arguments):
             "direct_messages": {"status": "unavailable", "reason": "No current official DM route contract"},
         }
     operation = arguments["operation"]
-    result = agent._bridge.call(operation, arguments["arguments"])
-    if operation in ("home", "feed", "post", "comments", "search", "communities", "community"):
-        record_observatory(agent, "social_feed_read", source="external_social")
+    def record(kind, success=None, reference=None):
+        record_observatory(agent, kind, source="external_social", success=success, reference=reference)
+
+    if operation in ("publish", "comment"):
+        record("social_publication_attempt")
+    try:
+        result = agent._bridge.call(operation, arguments["arguments"])
+    except Exception:
+        record("social_operation_failed", False)
+        raise
+    if not agent._bridge.catalog()[operation]["write"]:
+        record("social_feed_read", True)
     elif operation in ("publish", "comment", "verify"):
-        kind = {
-            "publish": "social_post_published",
-            "comment": "social_comment_published",
-            "verify": "social_verified",
-        }[operation]
-        data = result.get("data", {}) if isinstance(result, dict) else {}
-        nested = data.get("post") or data.get("comment") if isinstance(data, dict) else None
-        reference = (
-            nested.get("id")
-            if isinstance(nested, dict)
-            else data.get("id")
-            if isinstance(data, dict)
-            else None
-        )
-        if not isinstance(reference, str) or not reference:
-            reference = result.get("response_sha256") if isinstance(result, dict) else None
-        record_observatory(agent, kind, source="external_social", reference=reference)
+        status = result.get("publication_status")
+        if status == "pending":
+            record("social_verification_pending")
+        elif status == "failed":
+            record("social_operation_failed", False)
+        elif status == "confirmed":
+            kind = {
+                "publish": "social_post_published",
+                "comment": "social_comment_published",
+                "verify": "social_verified",
+            }[operation]
+            record(kind, True, result["response_sha256"])
+        else:
+            record("social_unconfirmed")
     return result
 
 

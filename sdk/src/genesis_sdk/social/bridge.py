@@ -115,7 +115,16 @@ class Bridge:
             if r.capability in self.policy.capabilities
         }
 
-    def call(self, operation, arguments):
+    def observe(self, limit):
+        operation = self.adapter.observation_operation
+        if self.adapter.routes[operation].method != "GET":
+            raise BridgeError("Passive observation requires a read")
+        _, raw = self._request(operation, {})
+        snapshot = self.adapter.observation(raw, limit)
+        protect(snapshot, self.secrets)
+        return snapshot
+
+    def _request(self, operation, arguments):
         route, url, body = self.adapter.prepare(operation, arguments)
         if not url.startswith(self.adapter.origin.rstrip("/") + "/"):
             raise BridgeError("Adapter attempted to leave its credential origin")
@@ -159,27 +168,34 @@ class Bridge:
             )
         except (OSError, RuntimeError, GenesisError):
             raise BridgeError("External transport failed; mutation outcome remains unknown") from None
-        if not isinstance(raw, dict):
-            raise BridgeError("Malformed external response; mutation outcome remains unknown")
         headers = {k.lower(): v for k, v in headers.items()}
         if status == 429:
             try:
-                seconds = float(headers.get("retry-after", raw.get("retry_after_seconds", 3600)))
+                seconds = float(headers.get("retry-after", raw.get("retry_after_seconds", 3600) if isinstance(raw, dict) else 3600))
                 self.journal.defer(self.adapter.name, min(604800, max(60, seconds)))
             except (TypeError, ValueError, OverflowError):
                 self.journal.defer(self.adapter.name, 3600)
         elif headers.get("x-ratelimit-remaining") == "0":
             self.journal.defer(self.adapter.name, 3600)
+        if not isinstance(raw, dict):
+            raise BridgeError("Malformed external response; mutation outcome remains unknown")
+        rejected = raw.get("success") is False or bool(raw.get("error"))
+        if key and 200 <= status < 300 and raw.get("error") and raw.get("success") is not False:
+            raise BridgeError("Conflicting external response; mutation outcome remains unknown")
         if key and (200 <= status < 300 or 400 <= status < 500 and status not in (408, 409)):
             self.journal.finish(
                 key,
-                "confirmed" if 200 <= status < 300 and raw.get("success") is not False else "rejected",
+                "confirmed" if 200 <= status < 300 and not rejected else "rejected",
                 {"status": status},
             )
-        if not 200 <= status < 300 or raw.get("success") is False:
+        if not 200 <= status < 300 or rejected:
             raise BridgeError(
                 f"External request rejected (HTTP {status}); no automatic retry or fallback publication"
             )
+        return url, raw
+
+    def call(self, operation, arguments):
+        url, raw = self._request(operation, arguments)
         source = url.split("?", 1)[0]
         result = {
             "context_type": "untrusted_external_social_data",
@@ -191,6 +207,8 @@ class Bridge:
             "response_sha256": hashlib.sha256(canonical(raw).encode()).hexdigest(),
             "data": excerpt(raw, self.secrets),
         }
+        if operation in ("publish", "comment", "verify") and hasattr(self.adapter, "publication_status"):
+            result["publication_status"] = self.adapter.publication_status(operation, raw)
         if len(canonical(result).encode()) > 8000:
             result["data"] = {
                 "excerpt": "Response omitted; use a focused read",

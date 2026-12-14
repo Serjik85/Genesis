@@ -234,3 +234,8 @@ Separate unprivileged execution process/host; no ambient credentials/network/fil
 ## Remaining deployment risks
 
 No MFA, automatic credential expiry, per-IP edge throttling, durable audit export, DB pool, retention compaction, public signup, production role separation or independent penetration test. Container/base-system notices and immutable release-image digests need review on the target platform. These are explicit follow-up work.
+
+
+## Optional passive social awareness
+
+[GSA 1.0](GSA.md) adds an opt-in, quota-bound dashboard read to GCME. The untrusted snapshot stays local. Owner-only Observatory and GAA distinguish observation, explicit reads, attempts, verification, failures and confirmed receipts. See the linked release guide for compatibility and rollback.

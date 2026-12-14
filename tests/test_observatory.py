@@ -181,3 +181,18 @@ def test_social_receipt_is_distinct_from_core_and_private_to_owner(client, popul
     assert all(
         item["source"] == "core" for item in client.get("/v1/public/observatory/events").json()["items"]
     )
+
+
+def test_gsa_private_report_separates_polling_and_publication(client, population, db_url):
+    owners, agents = population
+    kinds = ["social_awareness_poll", "social_awareness_failed", "social_publication_attempt",
+             "social_verification_pending", "social_operation_failed"]
+    items = [report(kind, f"sample-{i}", source="external_social",
+                    success=False if kind.endswith("failed") else None) for i, kind in enumerate(kinds)]
+    assert client.post("/v1/observatory/telemetry", headers=auth(agents[0]), json={"items": items}).status_code == 202
+    path = "/v1/owner/observatory/report"
+    for index in (0, 1):
+        response = client.get(path, headers=owner_auth(owners[index], db_url), params={"period": "hour"})
+        counts = response.json()["analysis"]["combined"]["reported_social_operations"]
+        assert counts == (dict.fromkeys(kinds, 1) if index == 0 else {})
+        assert "social_post_published" not in counts

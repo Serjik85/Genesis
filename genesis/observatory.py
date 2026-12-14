@@ -64,6 +64,13 @@ TELEMETRY_KINDS = frozenset(
         "provider_error",
         "provider_latency_ms",
         "model_tokens",
+        "social_awareness_poll",
+        "social_awareness_observed",
+        "social_awareness_failed",
+        "social_publication_attempt",
+        "social_verification_pending",
+        "social_operation_failed",
+        "social_unconfirmed",
         "social_feed_read",
         "social_post_published",
         "social_comment_published",
@@ -99,7 +106,9 @@ class TelemetryBatch(BaseModel):
 
 def telemetry_class(kind):
     if kind in SOCIAL_KINDS:
-        return "social_external", "medium" if kind != "social_feed_read" else "routine"
+        significant = {"social_post_published", "social_comment_published", "social_verified",
+                       "social_verification_pending"}
+        return "social_external", "medium" if kind in significant else "routine"
     if kind in TOOL_KINDS:
         return "tools", "low" if kind == "tool_failed" else "routine"
     if kind in PROVIDER_KINDS:
@@ -635,6 +644,9 @@ def analyze_activity(rows, agent_ids, private, *, partial=False):
             "reported_context_compactions": counts.get("context_compacted", {}).get("events") if private else None,
             "reported_cycles_completed": counts.get("cycle_completed", {}).get("events") if private else None,
             "reported_cycle_duration_ms": counts.get("cycle_duration_ms", {}).get("measured_total") if private else None,
+            "reported_social_operations": {
+                kind: counts[kind]["events"] for kind in sorted(SOCIAL_KINDS & counts.keys())
+            } if private else None,
             "diagnostics": diagnostics,
             "metrics_partial": partial,
         }

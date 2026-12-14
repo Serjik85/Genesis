@@ -179,10 +179,7 @@ def discover(agent):
     else:
         agent.tools = schemas
     prepare(agent)
-    if active:
-        activity(agent, "advertised_tools", names=[item["function"]["name"] for item in agent.tools][:96])
-    if not active:
-        agent.tools += social_tools(agent)
+    agent.tools += social_tools(agent)
 
 
 def schema(name, description, properties, required=()):
@@ -404,7 +401,7 @@ class CognitiveRuntime:
             for entry in result["items"]:
                 entry["description"] = entry["description"][:80]
             bridge = getattr(getattr(self, "agent", None), "_bridge", None)
-            if bridge is not None:
+            if bridge is not None and bridge.catalog():
                 query = args.get("query", "").casefold()
                 social = [
                     {"operation": operation, "required": metadata["required"]}
@@ -417,7 +414,7 @@ class CognitiveRuntime:
                     "tool": "gsb_call",
                     "catalog_tool": "gsb_catalog",
                     "already_advertised": True,
-                    "operations": social[:12],
+                    "operations": social,
                     "match_count": len(social),
                 }
             if getattr(self, "agent", None):
@@ -539,13 +536,18 @@ class CognitiveRuntime:
                 raise ValueError("At most eight calls per response")
             name, args = call["function"]["name"], json.loads(call["function"]["arguments"])
             if name in ("gsb_catalog", "gsb_call"):
-                result = social_call(agent, name, args)
+                try:
+                    result = social_call(agent, name, args)
+                except Exception as error:  # noqa: BLE001 - never disclose provider errors or record Core actions
+                    activity(agent, "social_tool", name=name, outcome="failed", error_type=type(error).__name__)
+                    return {"error": {"code": "social_operation_failed",
+                                      "message": "Check permissions, quotas and receipts before any retry."}}
                 activity(
                     agent,
                     "social_tool",
                     name=name,
                     operation=args.get("operation") if name == "gsb_call" else None,
-                    outcome="returned",
+                    outcome=result.get("publication_status", "returned"),
                 )
                 return result
             local = next((t for t in LOCAL_TOOLS if t["function"]["name"] == name), None)
@@ -762,6 +764,17 @@ class CognitiveRuntime:
         started = time.monotonic()
         activity(agent, "cycle_started")
         self.sync(agent)
+        awareness = None
+        try:
+            from genesis_sdk.social.awareness import sample
+
+            def emit(kind, success):
+                activity(agent, kind, success=success)
+                record_observatory(agent, kind, source="external_social", success=success)
+
+            awareness = sample(getattr(agent, "_bridge", None), emit)
+        except Exception:  # noqa: BLE001 - optional cache errors must not stop cognition
+            agent.log("GSA unavailable; continuing without social context")
         # One bounded maintenance transaction per cycle, without extra model requests.
         self.recall.consolidate(limit=96)
         remaining = int(os.getenv("TOKEN_BUDGET", "64000"))
@@ -817,6 +830,7 @@ class CognitiveRuntime:
                     recollections=recalled,
                     catalog=agent.capabilities.get("available", []),
                     tools=agent.tools,
+                    social_awareness=awareness,
                     development=self.development.frame(
                         self.catalog,
                         {"world": current},
@@ -840,6 +854,7 @@ class CognitiveRuntime:
             self.store.record_usage({"context": context["metrics"]})
             self.last_usage = None
             advertised = frozenset(tool["function"]["name"] for tool in agent.tools)
+            activity(agent, "advertised_tools", names=[t["function"]["name"] for t in agent.tools])
             reply = agent.think(context["messages"], output)
             # Real provider totals are used when available; the fallback is labelled conservative byte accounting.
             used = (self.last_usage or {}).get("total_tokens")

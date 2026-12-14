@@ -61,7 +61,9 @@ const GenesisActivityReport = (() => {
       section(t.resources, core.filter(row => row.category === "resources"));
       section(t.construction, core.filter(row => /construction|structure/.test(row.kind)));
       section(t.production, core.filter(row => row.category === "production"));
-      section(t.social, social.concat(core.filter(row => ["society","interaction","trade"].includes(row.category))));
+      section(language === "ru" ? "Пассивные наблюдения GSA" : "Passive GSA observations",
+        social.filter(row => row.kind.startsWith("social_awareness_")));
+      section(t.social, social.filter(row => !row.kind.startsWith("social_awareness_")).concat(core.filter(row => ["society","interaction","trade"].includes(row.category))));
       section(t.memory, tech.filter(row => ["cognitive_state_updated","context_compacted","message_read","strc_read","strc_created"].includes(row.kind)));
       lines.push(`- ${t.efficiency}: ${analysis.efficiency_coverage === "comparable" ? number(analysis.tokens_per_successful_world_mutation) : t.unknown}`, "");
       if (analysis.diagnostics?.length) {

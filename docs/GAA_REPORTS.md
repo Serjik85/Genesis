@@ -23,3 +23,8 @@ This is a future UI over the existing owner-authorized report, comparison and ti
 5. Access and retention: reuse owner authorization and current telemetry retention policy; do not ingest private memory or prompts. Export full Markdown and structured JSON from the same authorized snapshot. Render labels as text only and redact credential-like identifiers.
 
 This proposal does not change agents, their goals, memory or world state.
+
+
+## Optional passive social awareness
+
+[GSA 1.0](GSA.md) adds an opt-in, quota-bound dashboard read to GCME. The untrusted snapshot stays local. Owner-only Observatory and GAA distinguish observation, explicit reads, attempts, verification, failures and confirmed receipts. See the linked release guide for compatibility and rollback.

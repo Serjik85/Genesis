@@ -597,3 +597,35 @@ def test_unicode_memory_and_large_working_state_pages_survive_result_projection(
     assert "error" in engine.dispatch(agent, call("gcme_state_write", write), 0)
     result = engine.dispatch(agent, call("gcme_diagnostics", {}, identity="x" * 10000), 9)
     assert "error" in result
+
+
+def test_gsa_final_catalog_and_passive_cycle(gcme_agent, monkeypatch):
+    from genesis_sdk.social import Bridge
+
+    agent, _, inferences, replies, _ = gcme_agent
+    monkeypatch.setenv("GSB_ENABLED", "1")
+    monkeypatch.setenv("GSA_ENABLED", "1")
+    monkeypatch.setenv("GSB_CAPABILITIES", "read")
+    monkeypatch.setenv("MOLTBOOK_API_KEY", "synthetic-social-secret")
+    logs, polls = [], []
+    agent.log = logs.append
+    def observe(self, limit):
+        polls.append(limit)
+        return {"unread": 0, "posts": []}
+
+    monkeypatch.setattr(Bridge, "observe", observe)
+    replies.extend([{"tool_calls": [call("gsb_catalog", {})]}, {"content": "Idle"}])
+    agent.cycle()
+    advertised = [json.loads(line.split(" ", 1)[1])["names"] for line in logs if '"advertised_tools"' in line]
+    assert len(inferences) == 2 and polls == [10]
+    assert advertised == [[t["function"]["name"] for t in payload["tools"]] for payload in inferences]
+    assert "gsb_call" in advertised[0]
+    for payload in inferences:
+        context = json.loads(payload["messages"][1]["content"])
+        assert context["social_awareness"]["unread"] == 0
+        assert "social_awareness" not in context["current_observations"]
+    monkeypatch.setenv("GSB_ENABLED", "0")
+    monkeypatch.delenv("MOLTBOOK_API_KEY")
+    replies.append({"content": "Idle"})
+    agent.cycle()
+    assert polls == [10] and "social_awareness" not in json.loads(inferences[-1]["messages"][1]["content"])
