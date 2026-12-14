@@ -205,9 +205,18 @@ def test_observer_assets_and_gateway_allowlist(client):
     assert client.get("/agents/" + "a" * 32).status_code == 200  # route serves the shared page
     for path in ("/static/observatory.js", "/static/observatory.css", "/static/map.js"):
         assert client.get(path).status_code == 200
+    asset = "/static/activity_report.js"
+    response = client.get(asset)
+    assert response.status_code == 200 and "javascript" in response.headers["content-type"]
+    assert "Отчёт об активности Genesis" in response.content.decode("utf-8")
+    for page, consumer in (("/observatory", "observatory.js"), ("/connect", "portal.js")):
+        markup = client.get(page).content.decode("utf-8")
+        assert 'value="ru">Русский</option>' in markup
+        assert markup.index(asset) < markup.index("/static/" + consumer)
     html = client.get("/observatory").text
     assert "obs-report" in html and "route-play" in html and "profile-observatory" in html
     gateway = (Path(__file__).parents[1] / "deploy/coolify/nginx.conf").read_text(encoding="utf-8")
+    assert r"activity_report\.js" in gateway
     assert "observatory\\.js" in gateway and "observatory\\.css" in gateway
     assert "location ~ ^/v1/(owner|onboarding|runs)" in gateway
     assert "location ~ ^/v1/(public/|capabilities$)" in gateway

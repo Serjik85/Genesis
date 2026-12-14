@@ -28,6 +28,44 @@ from genesis.db import Database, locked_policy
 from genesis.security import issue
 
 
+def check_activity_reports(page, public_origin, origin, enrollment):
+    # Intercept clipboard writes in the test page only, leaving the host clipboard untouched.
+    page.add_init_script("""
+        Object.defineProperty(navigator, 'clipboard', {
+            value: {writeText: async text => { window.copiedReport = text; }}
+        });
+    """)
+    for path, prefix, generate in (
+        (public_origin + "/observatory", "obs", "#obs-generate"),
+        (origin + "/connect", "owner-obs", "#owner-obs-load"),
+    ):
+        with page.expect_response(lambda r: r.url.endswith("/static/activity_report.js")) as asset:
+            page.goto(path)
+        assert asset.value.status == 200
+        page.wait_for_load_state("networkidle")
+        if prefix == "owner-obs":
+            page.locator("details:has(#claim-owner) summary").click()
+            page.fill("#claim-token", enrollment)
+            page.fill("#claim-handle", "report-fixture")
+            page.fill("#claim-password", secrets.token_hex(16))
+            page.click("#claim-owner")
+            with page.expect_response(lambda r: "/credentials?" in r.url), page.expect_response(
+                lambda r: "/activity?" in r.url
+            ):
+                page.locator("#owned-agents button").first.click()
+            page.wait_for_load_state("networkidle")
+        language = "#obs-report-language" if prefix == "obs" else "#owner-obs-language"
+        page.select_option(language, label="Русский")
+        page.click(generate)
+        page.click(f"#{prefix}-copy")
+        page.wait_for_function("() => !!window.copiedReport")
+        copied = page.evaluate("window.copiedReport")
+        assert copied.startswith("# Отчёт об активности Genesis")
+        assert "Интересные события" in copied and "Покрытие и интерпретация" in copied
+        assert "Test inhabitant" in copied and "????" not in copied and "�" not in copied
+        assert enrollment not in copied
+
+
 def main():
     base = os.environ.get("GENESIS_TEST_DATABASE_URL")
     if not base:
@@ -106,6 +144,8 @@ def main():
                 page = browser.new_page(viewport={"width": 1440, "height": 1100}, device_scale_factor=1)
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
+                check_activity_reports(page, origin, origin, owner["token"])
+                checks.append("Public and owner Russian Activity Reports generated and copied")
                 page.goto(origin + "/map")
                 page.wait_for_function(
                     "()=>document.querySelector('#map-status').textContent.includes('cursor')"

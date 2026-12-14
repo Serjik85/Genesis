@@ -251,6 +251,7 @@ def create_app(settings=None):
             "portal.css",
             "map.js",
             "map.css",
+            "activity_report.js",
             "observatory.js",
             "observatory.css",
         }:

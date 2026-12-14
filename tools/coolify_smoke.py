@@ -213,6 +213,8 @@ def main():
                 "/docs",
                 "/openapi.json",
                 "/static/map.js",
+                "/static/observatory.js",
+                "/static/activity_report.js",
                 "/v1/public/world",
                 "/v1/public/civilization/worlds",
                 "/v1/capabilities",
@@ -224,11 +226,18 @@ def main():
                 "/portal",
                 "/connect",
                 "/static/admin.js",
+                "/static/portal.js",
+                "/static/portal.css",
+                "/static/activity_reportXjs",
+                "/static/activity_report.js.bak",
+                "/v1/owner/observatory/report",
                 "/v1/owner/register",
                 "/v1/onboarding",
                 "/v1/runs",
             ):
+                assert request(base, path)[0] == 404, path
                 assert request(base, path, body={})[0] == 404, path
+            assert request(base, "/static/activity_report.js", body={})[0] == 405
             for path in (
                 "/admin%2fapi/state",
                 "/v1/../admin",
