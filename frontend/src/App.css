@@ -1296,3 +1296,110 @@ footer {
     padding-bottom: 60px;
   }
 }
+
+/* GENESIS DESIGN SYSTEM */
+
+:root {
+  color-scheme: dark;
+
+  --aui-font: Inter, ui-sans-serif, system-ui, sans-serif;
+  --aui-ink: #e2e8f0;
+  --aui-surface: #101b2b;
+  --aui-subtle: #152131;
+  --aui-border: #ffffff14;
+  --aui-muted: #8290a6;
+  --aui-radius: 10px;
+  --aui-focus: #2dd4bf;
+  --aui-info: #93c5fd;
+  --aui-info-soft: #172a45;
+  --aui-success: #5eead4;
+  --aui-success-soft: #12332f;
+  --aui-warning: #fbbf24;
+  --aui-warning-soft: #352a16;
+  --aui-danger: #f87171;
+  --aui-green: #2dd4bf;
+}
+
+.genesis .ui-ibm {
+  --ui-ibm-accent: #2dd4bf;
+  --ui-ibm-pulse: #2dd4bf;
+  --ui-ibm-tip-color: #ccfbf1;
+  --ui-ibm-card: #142132;
+  --ui-ibm-tray: #0a111d;
+  --ui-ibm-line: #26394d;
+  --ui-ibm-line-hi: #2dd4bf80;
+  --ui-ibm-hub: #102b30;
+  --ui-ibm-ring: #2dd4bf35;
+  --ui-ibm-glow: #2dd4bf40;
+  --ui-ibm-tooltip: #1e293b;
+  --ui-ibm-tooltip-text: #e2e8f0;
+}
+
+.genesis .ui-lyr {
+  --ui-lyr-accent: #2dd4bf;
+  --ui-lyr-accent-deep: #0f766e;
+  --ui-lyr-tint: #134e4a;
+  --ui-lyr-glow: #2dd4bf35;
+  --ui-lyr-panel: #0a111d;
+  --ui-lyr-pill: #172b39;
+  --ui-lyr-pill-ring: #2dd4bf30;
+  --ui-lyr-text: #e2e8f0;
+  --ui-lyr-muted: #8290a6;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 100px;
+}
+
+::selection {
+  background: #2dd4bf40;
+  color: #ffffff;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050810;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #263548;
+  border-radius: 8px;
+}
+
+:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+
+/* GLASS NAVIGATION */
+
+.navigation {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(5, 8, 16, .86);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid #ffffff0d;
+}
+
+.navigation nav a {
+  transition: color .2s ease;
+}
+
+.navigation nav a:hover {
+  color: #5eead4;
+}
+

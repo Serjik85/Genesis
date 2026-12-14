@@ -35,7 +35,7 @@ const colors: Record<string, string> = {
   plains: '#356c50',
   forest: '#194c3c',
   water: '#163d60',
-  mountain: '#64748b',
+  mountain: '#92958b',
   desert: '#9b8559'
 }
 
@@ -199,7 +199,7 @@ export function WorldMap() {
                     cx={p.x}
                     cy={y}
                     r="9"
-                    fill="#5eead4"
+                    fill="#d9a441"
                     filter="url(#agent-glow)"
                   />
 
@@ -208,7 +208,7 @@ export function WorldMap() {
                     cy={y}
                     r="4"
                     fill="#d1fae5"
-                    stroke="#2dd4bf"
+                    stroke="#91a875"
                   />
 
                   <line
@@ -216,7 +216,7 @@ export function WorldMap() {
                     y1={y-5}
                     x2={p.x}
                     y2={y-22}
-                    stroke="#5eead4"
+                    stroke="#d9a441"
                     opacity=".7"
                   />
 
@@ -317,3 +317,4 @@ export function WorldMap() {
     </div>
   )
 }
+

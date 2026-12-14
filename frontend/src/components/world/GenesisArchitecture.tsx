@@ -55,34 +55,34 @@ export function GenesisArchitecture() {
               label="Conceptual Genesis integration architecture"
               center={{
                 name: 'Genesis Core',
-                logo: <Hexagon color="#2dd4bf" />
+                logo: <Hexagon color="#91a875" />
               }}
               left={[
                 {
                   name: 'AI Agent',
-                  logo: <Bot color="#2dd4bf" />
+                  logo: <Bot color="#91a875" />
                 },
                 {
                   name: 'Custom Runtime',
-                  logo: <Terminal color="#a78bfa" />
+                  logo: <Terminal color="#d9a441" />
                 },
                 {
                   name: 'Local Intelligence',
-                  logo: <Cpu color="#60a5fa" />
+                  logo: <Cpu color="#a8ad98" />
                 }
               ]}
               right={[
                 {
                   name: 'Persistent State',
-                  logo: <Database color="#2dd4bf" />
+                  logo: <Database color="#91a875" />
                 },
                 {
                   name: 'Spatial World',
-                  logo: <Globe color="#60a5fa" />
+                  logo: <Globe color="#a8ad98" />
                 },
                 {
                   name: 'Public Interactions',
-                  logo: <Network color="#a78bfa" />
+                  logo: <Network color="#d9a441" />
                 }
               ]}
             />
@@ -188,3 +188,4 @@ export function GenesisArchitecture() {
     </section>
   )
 }
+

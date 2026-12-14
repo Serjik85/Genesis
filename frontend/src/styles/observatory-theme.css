@@ -1,0 +1,1927 @@
+﻿/* GENESIS
+   Scientific Observatory Design System */
+
+:root {
+  color-scheme: dark;
+
+  --obs-bg: #151613;
+  --obs-panel: #1d1f1b;
+  --obs-surface: #23251f;
+  --obs-border: #353830;
+  --obs-text: #e8e5dc;
+  --obs-muted: #92958b;
+  --obs-accent: #d9a441;
+  --obs-green: #91a875;
+  --obs-danger: #c76b55;
+
+  --muted: var(--obs-muted);
+  --accent: var(--obs-accent);
+
+  --aui-font: Arial, Helvetica, sans-serif;
+  --aui-ink: var(--obs-text);
+  --aui-surface: var(--obs-panel);
+  --aui-subtle: var(--obs-surface);
+  --aui-border: var(--obs-border);
+  --aui-muted: var(--obs-muted);
+  --aui-radius: 3px;
+  --aui-focus: var(--obs-accent);
+  --aui-info: #b6b9aa;
+  --aui-info-soft: #292c25;
+  --aui-success: var(--obs-green);
+  --aui-success-soft: #292f24;
+  --aui-warning: var(--obs-accent);
+  --aui-warning-soft: #332b1c;
+  --aui-danger: var(--obs-danger);
+  --aui-green: var(--obs-green);
+}
+
+body,
+.genesis {
+  background: var(--obs-bg);
+  color: var(--obs-text);
+}
+
+.genesis {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* TYPOGRAPHY */
+
+.genesis h1,
+.genesis h2,
+.genesis h3 {
+  color: var(--obs-text);
+  font-weight: 500;
+}
+
+.genesis h1 {
+  font-size: clamp(46px, 5vw, 82px);
+  letter-spacing: -.055em;
+  line-height: 1.02;
+}
+
+.genesis h2 {
+  letter-spacing: -.035em;
+}
+
+.genesis h1 span {
+  color: var(--obs-accent);
+}
+
+.genesis p {
+  color: var(--obs-muted);
+}
+
+.genesis .eyebrow {
+  color: var(--obs-accent);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  font-weight: 400;
+}
+
+/* NAVIGATION */
+
+.genesis .navigation {
+  background: #151613f5;
+  border-bottom: 1px solid var(--obs-border);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.genesis .brand {
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 19px;
+  letter-spacing: 3px;
+}
+
+.genesis .brand svg {
+  color: var(--obs-accent);
+  filter: none;
+}
+
+.genesis .navigation nav a {
+  color: var(--obs-muted);
+}
+
+.genesis .navigation nav a:hover {
+  color: var(--obs-accent);
+}
+
+/* HERO */
+
+.genesis .hero {
+  min-height: 520px;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: 48px;
+}
+
+.genesis .hero-grid {
+  background: transparent;
+}
+
+.genesis .hero-copy p {
+  font-size: 16px;
+  line-height: 1.8;
+  max-width: 430px;
+}
+
+.genesis .signal {
+  background: var(--obs-green);
+  box-shadow: none;
+}
+
+/* PANELS */
+
+.genesis :is(
+  .stat-card,
+  .agent-card,
+  .telemetry-panel,
+  .network-panel,
+  .network-sidebar,
+  .architecture-card,
+  .world-map,
+  .join-world,
+  .explorer-toolbar,
+  .explorer-tabs,
+  .explorer-search
+) {
+  background: var(--obs-panel);
+  border: 1px solid var(--obs-border);
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.genesis :is(
+  .stat-card,
+  .agent-card,
+  .architecture-card
+):hover {
+  border-color: #77745d;
+  box-shadow: none;
+  transform: none;
+}
+
+.genesis .section-heading {
+  border-top: 1px solid var(--obs-border);
+  padding-top: 30px;
+}
+
+.genesis .section-heading a {
+  color: var(--obs-accent);
+}
+
+/* STATISTICS */
+
+.genesis .statistics {
+  gap: 0;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-panel);
+}
+
+.genesis .stat-card {
+  border: 0;
+  border-right: 1px solid var(--obs-border);
+  border-radius: 0;
+  padding: 22px 26px;
+}
+
+.genesis .stat-card:last-child {
+  border-right: 0;
+}
+
+.genesis .stat-card svg {
+  color: var(--obs-accent);
+}
+
+.genesis .stat-value {
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-weight: 400;
+  font-size: 34px;
+  letter-spacing: -1px;
+}
+
+.genesis .stat-label {
+  color: var(--obs-muted);
+  font-size: 11px;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+/* BUTTONS */
+
+.genesis .primary-button {
+  background: var(--obs-accent);
+  color: #151613;
+  border: 1px solid var(--obs-accent);
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.genesis .primary-button:hover {
+  background: #e5b65c;
+  box-shadow: none;
+}
+
+.genesis .secondary-button {
+  background: transparent;
+  color: var(--obs-text);
+  border: 1px solid #65685b;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+/* STATUS BADGES */
+
+.genesis .ui-bdg {
+  border-radius: 3px;
+  font-family: "IBM Plex Mono", Consolas, monospace;
+}
+
+.genesis .ui-bdg[data-tone="success"] {
+  color: var(--obs-green);
+  background: #292f24;
+  border-color: #46543a;
+}
+
+.genesis .ui-bdg[data-tone="warning"] {
+  color: var(--obs-accent);
+  background: #332b1c;
+  border-color: #564426;
+}
+
+.genesis .ui-bdg[data-tone="purple"],
+.genesis .ui-bdg[data-tone="info"] {
+  color: #c0baa7;
+  background: #2b2c26;
+  border-color: #45473d;
+}
+
+/* OBSERVATORY */
+
+.genesis .panel-heading {
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.genesis .panel-heading svg {
+  color: var(--obs-accent);
+}
+
+.genesis .panel-meta {
+  color: var(--obs-muted);
+  font-size: 9px;
+}
+
+.genesis .chart-bar {
+  background: var(--obs-green);
+  border-radius: 1px;
+  box-shadow: none;
+}
+
+.genesis .telemetry-number {
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+}
+
+.genesis .event-row {
+  border-color: var(--obs-border);
+}
+
+.genesis .telemetry-footer {
+  color: var(--obs-muted);
+}
+
+/* NETWORK */
+
+.genesis .network-inspector {
+  background: var(--obs-bg);
+  border-color: var(--obs-border);
+  border-radius: 2px;
+}
+
+.genesis .network-active-node {
+  filter: none;
+  animation: none;
+}
+
+.genesis .network-stat {
+  border-color: var(--obs-border);
+}
+
+.genesis .network-stat strong {
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-weight: 400;
+}
+
+.genesis .legend-recent {
+  background: var(--obs-green);
+  box-shadow: none;
+}
+
+.genesis .legend-edge {
+  background: var(--obs-accent);
+}
+
+/* EXPLORER */
+
+.genesis .artifact-card.ui-crd {
+  --ui-crd-tray: var(--obs-bg);
+  --ui-crd-tray-selected: var(--obs-surface);
+  --ui-crd-surface: var(--obs-panel);
+  --ui-crd-strong: var(--obs-text);
+  --ui-crd-ink: var(--obs-text);
+  --ui-crd-muted: var(--obs-muted);
+  --ui-crd-faint: var(--obs-muted);
+  --ui-crd-line: var(--obs-border);
+  --ui-crd-line-strong: var(--obs-accent);
+  --ui-crd-radius: 3px;
+  --ui-crd-shadow: none;
+  border-color: var(--obs-border);
+}
+
+.genesis .explorer-tabs button {
+  border-radius: 2px;
+}
+
+.genesis .explorer-tabs button.active {
+  background: #d9a44115;
+  color: var(--obs-accent);
+  border-color: #d9a44140;
+}
+
+.genesis .explorer-search input {
+  color: var(--obs-text);
+}
+
+.genesis .explorer-meta select,
+.genesis .artifact-details {
+  background: var(--obs-bg);
+  border-color: var(--obs-border);
+  border-radius: 2px;
+}
+
+.genesis :is(
+  .explorer-agent,
+  .agent-link,
+  .network-profile-link,
+  .explorer-footer a,
+  .artifact-card .ui-crd__icon
+) {
+  color: var(--obs-accent);
+}
+
+/* ARCHITECTURE */
+
+.genesis .ui-ibm {
+  --ui-ibm-accent: var(--obs-accent);
+  --ui-ibm-pulse: var(--obs-accent);
+  --ui-ibm-tip-color: var(--obs-text);
+  --ui-ibm-card: var(--obs-surface);
+  --ui-ibm-tray: var(--obs-bg);
+  --ui-ibm-line: var(--obs-border);
+  --ui-ibm-line-hi: #d9a44160;
+  --ui-ibm-hub: #332b1c;
+  --ui-ibm-ring: #d9a44130;
+  --ui-ibm-glow: transparent;
+}
+
+.genesis .ui-lyr {
+  --ui-lyr-accent: var(--obs-accent);
+  --ui-lyr-accent-deep: #957133;
+  --ui-lyr-tint: #40351f;
+  --ui-lyr-glow: transparent;
+  --ui-lyr-panel: var(--obs-bg);
+  --ui-lyr-pill: var(--obs-surface);
+  --ui-lyr-pill-ring: var(--obs-border);
+  --ui-lyr-text: var(--obs-text);
+  --ui-lyr-muted: var(--obs-muted);
+}
+
+.genesis .architecture-tag {
+  color: var(--obs-accent);
+}
+
+.genesis .join-glow {
+  display: none;
+}
+
+.genesis .join-content > svg {
+  color: var(--obs-accent);
+  filter: none;
+}
+
+.genesis footer {
+  border-color: var(--obs-border);
+  color: var(--obs-muted);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+}
+
+.genesis :focus-visible {
+  outline-color: var(--obs-accent);
+}
+
+::selection {
+  background: #d9a44150;
+  color: var(--obs-text);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--obs-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #45473d;
+  border-radius: 2px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 1050px) {
+  .genesis .hero {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+}
+
+@media (max-width: 650px) {
+  .genesis .stat-card {
+    padding: 18px;
+    border-bottom: 1px solid var(--obs-border);
+  }
+
+  .genesis .stat-value {
+    font-size: 27px;
+  }
+
+  .genesis h1 {
+    font-size: 48px;
+  }
+}
+
+
+/* OBSERVATORY CONSOLE */
+
+.genesis {
+  padding-bottom: 42px;
+}
+
+.observatory-statusbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 36px;
+  padding: 8px 24px;
+  background: #11120f;
+  border-top: 1px solid var(--obs-border);
+  color: var(--obs-muted);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: .5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusbar-connection,
+.statusbar-metric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.statusbar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.statusbar-dot.online {
+  background: var(--obs-green);
+}
+
+.statusbar-dot.offline {
+  background: var(--obs-accent);
+}
+
+.statusbar-metric {
+  border-left: 1px solid var(--obs-border);
+  padding-left: 20px;
+}
+
+.statusbar-metric strong {
+  color: var(--obs-text);
+  font-weight: 400;
+}
+
+.statusbar-spacer {
+  flex: 1;
+}
+
+.statusbar-clock {
+  color: var(--obs-accent);
+  white-space: nowrap;
+}
+
+.statusbar-stale {
+  color: var(--obs-accent);
+}
+
+/* RESEARCH MODULE INDEX */
+
+.genesis .section-heading {
+  position: relative;
+  padding-top: 36px;
+}
+
+.genesis .section-heading::before {
+  position: absolute;
+  top: -10px;
+  left: 0;
+  padding: 2px 10px 2px 0;
+  background: var(--obs-bg);
+  color: var(--obs-muted);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.genesis .live-observatory .section-heading::before {
+  content: "02 / LIVE TELEMETRY";
+}
+
+.genesis .inhabitants .section-heading::before {
+  content: "03 / INHABITANT REGISTRY";
+}
+
+.genesis .agent-network-section .section-heading::before {
+  content: "04 / INTERACTION NETWORK";
+}
+
+.genesis .world-explorer .section-heading::before {
+  content: "05 / PUBLIC ARCHIVE";
+}
+
+.genesis .architecture-section .section-heading::before {
+  content: "06 / WORLD ARCHITECTURE";
+}
+
+/* EDITORIAL LAYOUT */
+
+.genesis .section-heading h2 {
+  font-size: clamp(30px, 3vw, 48px);
+  font-weight: 400;
+  letter-spacing: -.04em;
+}
+
+.genesis .hero h1 {
+  font-weight: 400;
+}
+
+.genesis .hero-copy {
+  position: relative;
+}
+
+.genesis .hero-copy::before {
+  content: "01 / WORLD OVERVIEW";
+  display: block;
+  margin-bottom: 32px;
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  color: var(--obs-muted);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+}
+
+.genesis .hero-actions {
+  gap: 10px;
+}
+
+.genesis .world-map {
+  border-radius: 0;
+}
+
+.genesis .world-map svg {
+  filter: none;
+}
+
+.genesis .network-graph {
+  background: var(--obs-bg);
+  border: 1px solid var(--obs-border);
+}
+
+.genesis .architecture-card {
+  border-radius: 0;
+}
+
+.genesis .join-world {
+  border-radius: 0;
+  border-color: var(--obs-border);
+}
+
+.genesis .join-content h2 {
+  font-weight: 400;
+}
+
+/* MOBILE CONSOLE */
+
+@media (max-width: 1000px) {
+  .statusbar-mode {
+    display: none;
+  }
+
+  .observatory-statusbar {
+    gap: 12px;
+  }
+
+  .statusbar-metric {
+    padding-left: 12px;
+  }
+}
+
+@media (max-width: 700px) {
+  .observatory-statusbar {
+    padding: 8px 12px;
+    font-size: 9px;
+  }
+
+  .statusbar-metric {
+    display: none;
+  }
+
+  .statusbar-stale {
+    display: none;
+  }
+}
+
+
+/* GENESIS COMMAND INTERFACE */
+
+.command-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border: 1px solid var(--obs-border);
+  border-radius: 3px;
+  background: var(--obs-panel);
+  color: var(--obs-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.command-trigger:hover {
+  border-color: var(--obs-accent);
+  color: var(--obs-text);
+}
+
+.command-trigger kbd,
+.command-dialog kbd {
+  padding: 3px 6px;
+  border: 1px solid var(--obs-border);
+  border-radius: 2px;
+  color: var(--obs-muted);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.command-dialog {
+  width: min(600px, calc(100vw - 32px));
+  max-height: 85dvh;
+  padding: 0;
+  margin: 12vh auto auto;
+  border: 1px solid #65685b;
+  border-radius: 4px;
+  background: var(--obs-panel);
+  color: var(--obs-text);
+  box-shadow: 0 25px 100px #00000070;
+}
+
+.command-dialog::backdrop {
+  background: #080906b8;
+  backdrop-filter: blur(4px);
+}
+
+.command-window {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.command-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--obs-border);
+  color: var(--obs-accent);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.command-search {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  border-bottom: 1px solid var(--obs-border);
+  color: var(--obs-accent);
+}
+
+.command-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--obs-text);
+  font-size: 15px;
+}
+
+.command-results {
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.command-result {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--obs-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.command-result.selected {
+  background: #d9a4410d;
+  border-color: #d9a44135;
+  color: var(--obs-accent);
+}
+
+.command-result div {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+}
+
+.command-result div span {
+  color: var(--obs-text);
+  font-size: 13px;
+}
+
+.command-result small {
+  color: var(--obs-muted);
+  font-family: Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.command-empty {
+  padding: 40px;
+  text-align: center;
+  color: var(--obs-muted);
+}
+
+.command-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--obs-border);
+  color: var(--obs-muted);
+  font-family: Consolas, monospace;
+  font-size: 10px;
+}
+
+@media (max-width: 850px) {
+  .command-trigger span,
+  .command-trigger kbd {
+    display: none;
+  }
+}
+
+
+/* OBSERVATORY TYPOGRAPHY */
+
+.genesis,
+.command-window {
+  font-family: "IBM Plex Sans", Arial, sans-serif;
+  --aui-font: "IBM Plex Sans", Arial, sans-serif;
+}
+
+.genesis :is(
+  .eyebrow,
+  .brand,
+  .stat-value,
+  .panel-heading,
+  .telemetry-number,
+  .network-stat strong,
+  .observatory-statusbar,
+  .architecture-tag,
+  .command-title,
+  .command-footer,
+  .command-result small,
+  kbd,
+  code
+) {
+  font-family: "IBM Plex Mono", Consolas, monospace;
+}
+
+.genesis button,
+.genesis input,
+.genesis select {
+  font-family: inherit;
+}
+
+
+/* GENESIS WORLD ATLAS */
+
+.world-atlas {
+  margin: 65px 0 90px;
+  min-width: 0;
+}
+
+.atlas-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+}
+
+.atlas-main,
+.atlas-sidebar {
+  min-width: 0;
+  background: var(--obs-panel);
+  border: 1px solid var(--obs-border);
+}
+
+.atlas-main {
+  padding: 14px;
+}
+
+.atlas-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.atlas-toolbar > span,
+.atlas-coordinates,
+.atlas-status,
+.atlas-update,
+.atlas-sidebar-title {
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: .5px;
+  color: var(--obs-muted);
+}
+
+.atlas-toolbar > div {
+  display: flex;
+  gap: 6px;
+}
+
+.atlas-toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--obs-border);
+  background: transparent;
+  color: var(--obs-muted);
+  cursor: pointer;
+}
+
+.atlas-toolbar button[aria-pressed="true"] {
+  color: var(--obs-accent);
+  border-color: var(--obs-accent);
+}
+
+.atlas-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #20241e;
+  overflow: hidden;
+  border: 1px solid #ffffff20;
+}
+
+.atlas-map canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.atlas-marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.atlas-marker-dot {
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  border: 2px solid #171b16;
+  outline: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.atlas-marker-name {
+  position: absolute;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  background: #151812ef;
+  border: 1px solid currentColor;
+  color: inherit;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.atlas-marker[data-selected="true"] {
+  z-index: 5;
+}
+
+.atlas-marker[data-selected="true"] .atlas-marker-dot {
+  outline: 3px double currentColor;
+  outline-offset: 4px;
+}
+
+.atlas-compass {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 48px;
+  background: #151812dd;
+  border: 1px solid #ffffff30;
+  color: #e6dfc9;
+  font-family: monospace;
+  pointer-events: none;
+}
+
+.atlas-coordinates {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+
+.atlas-sidebar {
+  padding: 20px;
+}
+
+.atlas-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.atlas-count {
+  display: grid;
+  gap: 6px;
+  margin: 24px 0;
+  color: var(--obs-text);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 48px;
+}
+
+.atlas-count small {
+  color: var(--obs-muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.atlas-agent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--obs-border);
+  background: transparent;
+  color: var(--obs-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.atlas-agent[data-selected="true"] {
+  border-color: var(--obs-accent);
+  background: #d9a4410d;
+}
+
+.atlas-agent > i {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.atlas-agent > div {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+
+.atlas-agent small {
+  color: var(--obs-muted);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+}
+
+.atlas-agent > svg {
+  color: var(--obs-muted);
+}
+
+.atlas-inspector {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--obs-border);
+}
+
+.atlas-inspector h3 {
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.atlas-inspector dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 8px;
+  font-size: 12px;
+}
+
+.atlas-inspector dt {
+  color: var(--obs-muted);
+}
+
+.atlas-inspector dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--obs-text);
+}
+
+.atlas-inspector a {
+  display: block;
+  margin-top: 20px;
+  color: var(--obs-accent);
+  font-size: 12px;
+}
+
+.atlas-update {
+  margin-top: 24px;
+  line-height: 1.8;
+}
+
+.atlas-status[data-online="true"] {
+  color: var(--obs-green);
+}
+
+@media (max-width: 850px) {
+  .atlas-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .atlas-marker-name {
+    font-size: 9px;
+    padding: 3px 5px;
+  }
+}
+
+
+/* GENESIS ATLAS / CAMERA SYSTEM */
+
+.atlas-layout {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+}
+
+.atlas-map {
+  max-width: 720px;
+  margin-inline: auto;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.atlas-camera {
+  position: absolute;
+  inset: 0;
+  transition: transform 250ms ease-out;
+}
+
+.atlas-camera canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.atlas-camera-controls {
+  position: absolute;
+  right: 12px;
+  top: 76px;
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+}
+
+.atlas-camera-controls button,
+.atlas-pan-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: #151812ee;
+  color: var(--obs-text);
+  border: 1px solid #65685b;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.atlas-camera-controls button:hover,
+.atlas-pan-controls button:hover {
+  border-color: var(--obs-accent);
+  color: var(--obs-accent);
+}
+
+.atlas-camera-controls > span {
+  padding: 5px;
+  background: #151812ee;
+  color: var(--obs-accent);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  text-align: center;
+}
+
+.atlas-pan-controls {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(2, 34px);
+  gap: 4px;
+}
+
+.atlas-marker-name {
+  background: #151812;
+  font-size: 12px;
+  letter-spacing: .3px;
+  pointer-events: none;
+}
+
+.atlas-marker-dot {
+  width: 14px;
+  height: 14px;
+}
+
+.atlas-tracking-actions {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.atlas-tracking-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-surface);
+  color: var(--obs-text);
+  cursor: pointer;
+}
+
+.atlas-tracking-actions button[aria-pressed="true"] {
+  border-color: var(--obs-accent);
+  color: var(--obs-accent);
+  background: #d9a44112;
+}
+
+.atlas-sidebar {
+  position: sticky;
+  top: 100px;
+}
+
+@media (max-width: 850px) {
+  .atlas-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .atlas-sidebar {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-camera {
+    transition: none;
+  }
+}
+
+
+.atlas-marker-name[data-edge="top"] {
+  bottom: auto;
+  top: 25px;
+}
+
+.atlas-marker-name[data-edge="left"] {
+  left: 18px;
+  transform: none;
+}
+
+.atlas-marker-name[data-edge="right"] {
+  left: auto;
+  right: 18px;
+  transform: none;
+}
+
+
+/* ATLAS FULLSCREEN */
+
+.world-atlas:fullscreen {
+  margin: 0;
+  padding: 24px;
+  overflow: auto;
+  background: var(--obs-bg);
+  color: var(--obs-text);
+}
+
+.world-atlas:fullscreen .atlas-layout {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  max-width: 1800px;
+  margin: auto;
+}
+
+.world-atlas:fullscreen .atlas-map {
+  width: 100%;
+  max-width: min(100%, calc(100dvh - 220px));
+}
+
+.world-atlas:fullscreen .section-heading {
+  margin-bottom: 20px;
+}
+
+.world-atlas:fullscreen .atlas-sidebar {
+  top: 0;
+}
+
+@media (max-width: 850px) {
+  .world-atlas:fullscreen .atlas-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* GENESIS HISTORICAL OBSERVATION */
+
+.history-replay {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--obs-border);
+}
+
+.replay-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 9px;
+  letter-spacing: .5px;
+  color: var(--obs-muted);
+}
+
+.replay-heading span:last-child {
+  color: var(--obs-green);
+}
+
+.replay-heading span[data-active="true"] {
+  color: var(--obs-accent);
+}
+
+.replay-start {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--obs-muted);
+  font-size: 11px;
+}
+
+.history-replay button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-surface);
+  color: var(--obs-text);
+  cursor: pointer;
+}
+
+.history-replay button:hover {
+  border-color: var(--obs-accent);
+  color: var(--obs-accent);
+}
+
+.history-replay button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.replay-record {
+  display: grid;
+  gap: 5px;
+  margin-top: 18px;
+}
+
+.replay-record strong {
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.replay-record span {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  color: var(--obs-muted);
+}
+
+.replay-slider {
+  width: 100%;
+  margin: 18px 0;
+  accent-color: var(--obs-accent);
+}
+
+.replay-controls,
+.replay-speeds {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.replay-controls button,
+.replay-speeds button {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-replay .replay-play {
+  background: var(--obs-accent);
+  color: var(--obs-bg);
+  border-color: var(--obs-accent);
+}
+
+.replay-speeds button {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+}
+
+.replay-speeds button[aria-pressed="true"] {
+  color: var(--obs-accent);
+  border-color: var(--obs-accent);
+}
+
+.replay-details {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+  color: var(--obs-muted);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.history-replay .replay-live {
+  width: 100%;
+  color: var(--obs-green);
+}
+
+.atlas-replay-marker {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.atlas-replay-marker > span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border: 2px dashed #ffc85a;
+  border-radius: 50%;
+  background: #d9a44135;
+}
+
+.atlas-replay-marker label {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  background: #151812;
+  color: #ffc85a;
+  border: 1px solid #ffc85a;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+
+/* GENESIS RESEARCH ARCHIVE */
+
+.research-section {
+  padding: 64px 0;
+  scroll-margin-top: 100px;
+}
+
+.research-panel {
+  background: var(--obs-surface, #191c17);
+  border: 1px solid var(--obs-border, #363a31);
+  padding: 24px;
+  min-width: 0;
+}
+
+.research-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--obs-accent, #c6a66b);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+}
+
+.dossier-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.dossier-directory {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.dossier-agent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dossier-agent[aria-pressed="true"] {
+  border-color: var(--obs-accent, #c6a66b);
+  background: #c6a66b0d;
+}
+
+.dossier-agent span {
+  display: grid;
+  gap: 5px;
+}
+
+.dossier-agent small {
+  color: var(--obs-muted, #96998d);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.dossier-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dossier-identity h3 {
+  font-size: 32px;
+  font-weight: 400;
+  margin: 6px 0 0;
+}
+
+.dossier-description {
+  line-height: 1.7;
+  margin: 24px 0;
+  overflow-wrap: anywhere;
+}
+
+.dossier-fields {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 12px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+}
+
+.dossier-fields dt {
+  color: var(--obs-muted, #96998d);
+}
+
+.dossier-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dossier-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 28px 0;
+}
+
+.dossier-metrics > div {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--obs-border, #363a31);
+}
+
+.dossier-metrics svg {
+  color: var(--obs-accent, #c6a66b);
+}
+
+.dossier-metrics strong {
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.dossier-metrics span {
+  color: var(--obs-muted, #96998d);
+  font-size: 11px;
+}
+
+.research-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+}
+
+.research-tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--obs-muted, #96998d);
+  padding: 12px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.research-tabs button[aria-pressed="true"] {
+  border-bottom-color: var(--obs-accent, #c6a66b);
+  color: var(--obs-accent, #c6a66b);
+}
+
+.dossier-log {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.research-record {
+  display: grid;
+  gap: 7px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+  overflow-wrap: anywhere;
+}
+
+.research-record strong {
+  font-weight: 500;
+}
+
+.research-record span,
+.research-record time,
+.research-note {
+  color: var(--obs-muted, #96998d);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+}
+
+.research-record p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.research-note {
+  margin-top: 20px;
+  line-height: 1.8;
+}
+
+.research-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--obs-border, #363a31);
+  cursor: pointer;
+}
+
+.research-button:hover {
+  border-color: var(--obs-accent, #c6a66b);
+  color: var(--obs-accent, #c6a66b);
+}
+
+.chronicle-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.chronicle-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 24px 0;
+}
+
+.chronicle-filters select,
+.chronicle-filters input {
+  padding: 10px 14px;
+  background: var(--obs-bg, #10120e);
+  color: var(--obs-text, #e0dfd5);
+  border: 1px solid var(--obs-border, #363a31);
+  border-radius: 0;
+}
+
+.chronicle-day h3 {
+  padding: 12px 0;
+  color: var(--obs-accent, #c6a66b);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+}
+
+.chronicle-entry {
+  display: grid;
+  grid-template-columns: 110px 16px minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px 0;
+  align-items: start;
+}
+
+.chronicle-entry time,
+.chronicle-entry small {
+  color: var(--obs-muted, #96998d);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+}
+
+.chronicle-entry > div:last-child {
+  display: grid;
+  gap: 8px;
+}
+
+.chronicle-entry a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--obs-accent, #c6a66b);
+  font-size: 12px;
+}
+
+.chronicle-entry strong {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.chronicle-point {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  background: var(--obs-accent, #c6a66b);
+  border-radius: 50%;
+}
+
+.chronicle-point::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 3px;
+  width: 1px;
+  height: 58px;
+  background: var(--obs-border, #363a31);
+}
+
+@media (max-width: 850px) {
+  .dossier-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .dossier-fields {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+
+  .research-panel {
+    padding: 16px;
+  }
+
+  .chronicle-entry {
+    grid-template-columns: 85px 10px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+
+/* GENESIS MUSEUM */
+
+.artifact-viewer {
+  position: fixed;
+  inset: 0;
+  width: min(1050px, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  background: var(--obs-surface, #191c17);
+  color: var(--obs-text, #e0dfd5);
+  border: 1px solid var(--obs-accent, #c6a66b);
+  border-radius: 3px;
+  overflow: auto;
+  box-shadow: 0 24px 100px #0008;
+}
+
+.artifact-viewer::backdrop {
+  background: #080a07cc;
+  backdrop-filter: blur(6px);
+}
+
+.viewer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 28px;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+}
+
+.viewer-header h2 {
+  font-size: 28px;
+  font-weight: 400;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.viewer-close {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.viewer-close:hover {
+  color: var(--obs-accent, #c6a66b);
+}
+
+.viewer-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+}
+
+.viewer-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+}
+
+.viewer-toolbar input {
+  width: 65px;
+  padding: 9px;
+  background: var(--obs-bg, #10120e);
+  color: inherit;
+  border: 1px solid var(--obs-border, #363a31);
+}
+
+.viewer-toolbar .research-tabs {
+  border: 0;
+}
+
+.viewer-toolbar button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.viewer-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 16px 28px;
+  color: var(--obs-muted, #96998d);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  border-bottom: 1px solid var(--obs-border, #363a31);
+}
+
+.viewer-body {
+  padding: 28px;
+  min-height: 240px;
+  max-height: 55dvh;
+  overflow: auto;
+  background: var(--obs-bg, #10120e);
+}
+
+.viewer-body pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 13px;
+  line-height: 1.85;
+  tab-size: 2;
+}
+
+.viewer-footer {
+  padding: 16px 28px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  color: var(--obs-muted, #96998d);
+  border-top: 1px solid var(--obs-border, #363a31);
+}
+
+.dossier-object-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--obs-accent, #c6a66b);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dossier-object-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .viewer-header,
+  .viewer-toolbar,
+  .viewer-metadata,
+  .viewer-body,
+  .viewer-footer {
+    padding: 16px;
+  }
+
+  .viewer-header h2 {
+    font-size: 21px;
+  }
+
+  .viewer-body pre {
+    font-size: 11px;
+  }
+}
+

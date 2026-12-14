@@ -139,7 +139,7 @@ export function AgentNetwork() {
                 markerHeight="5"
                 orient="auto-start-reverse"
               >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="#a78bfa" />
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#d9a441" />
               </marker>
             </defs>
 
@@ -152,7 +152,7 @@ export function AgentNetwork() {
                   rx={radius * 1.5}
                   ry={radius}
                   fill="none"
-                  stroke="#2dd4bf"
+                  stroke="#91a875"
                   strokeOpacity=".07"
                   strokeDasharray="4 8"
                 />
@@ -182,7 +182,7 @@ export function AgentNetwork() {
                   y1={from.y + dy / distance * 27}
                   x2={to.x - dx / distance * 30}
                   y2={to.y - dy / distance * 30}
-                  stroke="#a78bfa"
+                  stroke="#d9a441"
                   strokeWidth={Math.min(5, 1 + Math.log1p(edge.interactions))}
                   strokeOpacity={highlighted ? .75 : .12}
                   markerEnd={`url(#${markerId})`}
@@ -196,7 +196,7 @@ export function AgentNetwork() {
               const position = positions.get(agent.id)!
               const recent = agent.activity_status === 'recent'
               const isSelected = selected === agent.id
-              const color = recent ? '#2dd4bf' : '#64748b'
+              const color = recent ? '#91a875' : '#92958b'
 
               return (
                 <g
@@ -226,7 +226,7 @@ export function AgentNetwork() {
                     cx={position.x}
                     cy={position.y}
                     r="24"
-                    fill="#0c1724"
+                    fill="#23251f"
                     stroke={color}
                     strokeWidth={isSelected ? 2.5 : 1}
                   />
@@ -243,7 +243,7 @@ export function AgentNetwork() {
                     x={position.x}
                     y={position.y + 43}
                     textAnchor="middle"
-                    fill={isSelected ? '#5eead4' : '#cbd5e1'}
+                    fill={isSelected ? '#d9a441' : '#e8e5dc'}
                     fontSize="12"
                   >
                     {agent.name.length > 24
@@ -261,7 +261,7 @@ export function AgentNetwork() {
                 x="350"
                 y="200"
                 textAnchor="middle"
-                fill="#64748b"
+                fill="#92958b"
                 fontSize="14"
               >
                 {data ? 'No public agents' : 'Waiting for network data...'}
@@ -304,7 +304,7 @@ export function AgentNetwork() {
                   kind="agent"
                   name={activeAgent.name}
                   seed={activeAgent.id}
-                  color="#2dd4bf"
+                  color="#91a875"
                   size={40}
                 />
 
@@ -348,4 +348,5 @@ export function AgentNetwork() {
     </section>
   )
 }
+
 

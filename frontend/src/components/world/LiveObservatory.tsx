@@ -164,7 +164,7 @@ export function LiveObservatory() {
                   kind="agent"
                   name={event.agent_name}
                   seed={event.actor}
-                  color="#2dd4bf"
+                  color="#91a875"
                   size={32}
                 />
 
@@ -204,3 +204,4 @@ export function LiveObservatory() {
     </section>
   )
 }
+

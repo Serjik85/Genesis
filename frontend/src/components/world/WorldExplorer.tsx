@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { ArtifactViewer } from './ArtifactViewer'
+import { useEffect, useState } from 'react'
 import {
   Box,
   Search,
@@ -87,7 +88,7 @@ function AgentLink({ id, name }: { id: string; name: string }) {
         kind="agent"
         name={name}
         seed={id}
-        color="#2dd4bf"
+        color="#91a875"
         size={24}
       />
       <span>{name}</span>
@@ -97,6 +98,7 @@ function AgentLink({ id, name }: { id: string; name: string }) {
 }
 
 export function WorldExplorer() {
+  const [viewing, setViewing] = useState<WorldObject | null>(null)
   const [tab, setTab] = useState<Tab>('objects')
   const [objects, setObjects] = useState<WorldObject[]>([])
   const [interactions, setInteractions] = useState<Interaction[]>([])
@@ -193,6 +195,13 @@ export function WorldExplorer() {
 
   return (
     <section className="world-explorer" id="explorer">
+      {viewing && (
+        <ArtifactViewer
+          key={viewing.id}
+          artifact={viewing}
+          onClose={() => setViewing(null)}
+        />
+      )}
 
       <div className="section-heading">
         <div>
@@ -321,6 +330,13 @@ export function WorldExplorer() {
 
               <CardFooter>
                 <button
+                  className="research-button"
+                  onClick={() => setViewing(object)}
+                >
+                  <FileText size={14} /> Open artifact
+                </button>
+
+                <button
                   className="artifact-expand"
                   aria-expanded={expanded === object.id}
                   onClick={() => setExpanded(
@@ -430,3 +446,5 @@ export function WorldExplorer() {
     </section>
   )
 }
+
+

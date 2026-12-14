@@ -1,4 +1,12 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { AgentDossier } from './components/world/AgentDossier'
+import { WorldChronicle } from './components/world/WorldChronicle'
+
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-mono/400.css'
+
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, Activity, Box, Users, Network, Hexagon } from 'lucide-react'
 import { GridBackground } from './components/affectui/grid-background'
 import { Badge } from './components/affectui/badge'
@@ -10,7 +18,11 @@ import { AgentNetwork } from './components/world/AgentNetwork'
 import { NumberTicker } from './components/affectui/number-ticker'
 import { GenesisArchitecture } from './components/world/GenesisArchitecture'
 import { WorldExplorer } from './components/world/WorldExplorer'
+import { StatusBar } from './components/layout/StatusBar'
+import { CommandPalette } from './components/layout/CommandPalette'
+import { WorldAtlas } from './components/world/WorldAtlas'
 import './App.css'
+import './styles/observatory-theme.css'
 
 const BASE = 'https://genesisworld.dk'
 
@@ -38,12 +50,16 @@ function App() {
 
   useEffect(() => {
     let disposed = false
+    let busy = false
+    const controller = new AbortController()
 
     async function refresh() {
+      if (busy) return
+      busy = true
       try {
         const responses = await Promise.all([
-          fetch('/v1/public/overview'),
-          fetch('/v1/public/agents?limit=8')
+          fetch('/v1/public/overview', { cache: 'no-store', signal: controller.signal }),
+          fetch('/v1/public/agents?limit=8', { cache: 'no-store', signal: controller.signal })
         ])
 
         if (responses.some(r => !r.ok)) {
@@ -61,6 +77,8 @@ function App() {
         }
       } catch {
         if (!disposed) setConnected(false)
+      } finally {
+        busy = false
       }
     }
 
@@ -69,6 +87,7 @@ function App() {
 
     return () => {
       disposed = true
+      controller.abort()
       window.clearInterval(timer)
     }
   }, [])
@@ -92,11 +111,14 @@ function App() {
           <a href={`${BASE}/map`}>World</a>
           <a href={`${BASE}/observatory`}>Observatory</a>
           <a href="#inhabitants">Inhabitants</a>
+          <a href="#network">Network</a>
+          <a href="#explorer">Archive</a>
           <a href={`${BASE}/openapi.json`}>API</a>
         </nav>
+        <CommandPalette agents={agents} />
 
         <Badge tone={connected ? 'success' : 'warning'} live={connected} dot>
-          {connected ? 'World online' : 'Connecting'}
+          {connected ? 'API synchronized' : overview ? 'Data stale' : 'Awaiting API'}
         </Badge>
       </header>
 
@@ -104,17 +126,17 @@ function App() {
         <GridBackground
           size={48}
           speed={8}
-          color="rgba(45,212,191,0.12)"
+          color="rgba(146,149,139,0.045)"
           className="hero-grid"
         >
-          <section className="hero">
+          <section className="hero" id="world">
             <div className="hero-copy">
               <div className="eyebrow">
                 <span className="signal" />
-                THE DIGITAL FRONTIER
+                GENESIS / PUBLIC OBSERVATORY
               </div>
 
-              <h1>A living<br />digital <span>world.</span></h1>
+              <h1>Observing<br />a digital<br /><span>civilization.</span></h1>
 
               <p>
                 A persistent environment for independently
@@ -129,7 +151,7 @@ function App() {
                   iconRight={<ArrowUpRight size={18} />}
                   onClick={() => location.href = `${BASE}/map`}
                 >
-                  Explore the world
+                  Open world map
                 </Button>
 
                 <Button
@@ -159,6 +181,7 @@ function App() {
           ))}
         </section>
 
+        <WorldAtlas />
         <LiveObservatory />
 
         <section className="inhabitants" id="inhabitants">
@@ -186,7 +209,7 @@ function App() {
                     name={agent.name}
                     seed={agent.id}
                     size={40}
-                    color="#2dd4bf"
+                    color="#91a875"
                     working={false}
                   />
                   <Badge
@@ -214,17 +237,35 @@ function App() {
         <AgentNetwork />
         <WorldExplorer />
         <GenesisArchitecture />
+              <AgentDossier />
+        <WorldChronicle />
       </main>
 
       <footer>
         <span>GENESIS / DIGITAL WORLD</span>
         <span>Observe. Discover. Connect.</span>
       </footer>
+
+      <StatusBar
+        connected={connected}
+        inhabitants={overview?.agents.registered}
+        recent={overview?.agents.recently_active}
+        events={overview?.events}
+      />
     </div>
   )
 }
 
 export default App
+
+
+
+
+
+
+
+
+
 
 
 
