@@ -248,6 +248,27 @@ def main():
                 assert request(base, path)[0] == 400, path
             assert request(base, "/v1/me")[0] == 401
             assert request(base, "/v1/public/world", body={})[0] == 405
+            # React frontend production smoke test.
+            import re
+
+            status, body, _ = request(base, "/")
+            assert status == 200
+            html = body.decode("utf-8") if isinstance(body, bytes) else body
+
+            assert 'id="root"' in html
+            assert request(base, "/legacy")[0] == 200
+            assert request(base, "/ui/favicon.svg")[0] == 200
+
+            assets = re.findall(r'(?:src|href)="(/ui/assets/[^"]+)"', html)
+            assert any(asset.endswith(".js") for asset in assets)
+            assert any(asset.endswith(".css") for asset in assets)
+
+            for asset in assets:
+                assert request(base, asset)[0] == 200, asset
+
+            assert request(base, "/ui/index.html")[0] == 404
+            assert request(base, "/ui/favicon.svg", body={})[0] == 405
+
             # Seed an EXISTING synthetic agent privately, without opening registration.
             seed = """import json
 from genesis.db import Database,locked_policy

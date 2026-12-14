@@ -17,3 +17,9 @@ tests
 **/*.dump
 **/*.backup
 Genesis-Agents
+
+# Frontend
+frontend/node_modules
+frontend/dist
+frontend/.vite
+frontend/coverage

@@ -9,6 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from psycopg import Error as DatabaseError
 from psycopg.types.json import Jsonb
 from pydantic import Field, StrictInt, ValidationError
@@ -159,6 +160,20 @@ def create_app(settings=None):
                 "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             }
         )
+        if request.url.path == "/" and (STATIC / "ui" / "index.html").is_file():
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self' 'unsafe-inline'; "
+                "font-src 'self'; "
+                "img-src 'self' data:; "
+                "connect-src 'self'; "
+                "object-src 'none'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'none'; "
+                "form-action 'none'"
+            )
+
         if request.url.path.startswith(("/v1", "/admin/api")):
 
             def record_metric():
@@ -226,7 +241,26 @@ def create_app(settings=None):
             raise HTTPException(503, "Database unavailable")
         return {"status": "ready", "execution_enabled": False}
 
+    ui_directory = STATIC / "ui"
+
+    if ui_directory.is_dir():
+        app.mount(
+            "/ui",
+            StaticFiles(directory=ui_directory),
+            name="genesis-ui",
+        )
+
     @app.get("/", include_in_schema=False)
+    def homepage():
+        index = ui_directory / "index.html"
+        if index.is_file():
+            return FileResponse(
+                index,
+                headers={"Cache-Control": "no-cache"},
+            )
+        return FileResponse(STATIC / "observer.html")
+
+    @app.get("/legacy", include_in_schema=False)
     @app.get("/observatory", include_in_schema=False)
     def observer():
         return FileResponse(STATIC / "observer.html")
@@ -532,7 +566,8 @@ def install_admin(app):
                 "limit": limit,
                 "owners": conn.execute(
                     "SELECT o.*,EXISTS(SELECT 1 FROM owner_accounts a WHERE a.owner_id=o.id) AS has_account "
-                    "FROM owners o ORDER BY o.id LIMIT %s OFFSET %s", (limit, offset)
+                    "FROM owners o ORDER BY o.id LIMIT %s OFFSET %s",
+                    (limit, offset),
                 ).fetchall(),
                 "agents": conn.execute(
                     "SELECT * FROM agents ORDER BY id LIMIT %s OFFSET %s", (limit, offset)
@@ -602,9 +637,7 @@ def install_admin(app):
                 raise HTTPException(404, "Owner not found")
             if target["status"] != "active":
                 raise HTTPException(409, "Suspended owner must be reviewed before recovery")
-            account = conn.execute(
-                "SELECT 1 FROM owner_accounts WHERE owner_id=%s", (owner,)
-            ).fetchone()
+            account = conn.execute("SELECT 1 FROM owner_accounts WHERE owner_id=%s", (owner,)).fetchone()
             if bool(account) != (data.mode == "password"):
                 raise HTTPException(409, "Recovery mode does not match current account state")
             scope = "owner:recover-password" if account else "owner:recover-enrollment"
@@ -627,8 +660,16 @@ def install_admin(app):
                 (credential["credential_id"],),
             ).fetchone()["expires_at"]
             audit(
-                conn, who.credential, "owner.recovery_issued", owner, None,
-                {"mode": data.mode, "credential_id": credential["credential_id"], "expires_at": expiry.isoformat()},
+                conn,
+                who.credential,
+                "owner.recovery_issued",
+                owner,
+                None,
+                {
+                    "mode": data.mode,
+                    "credential_id": credential["credential_id"],
+                    "expires_at": expiry.isoformat(),
+                },
             )
             return {"owner_id": owner, "mode": data.mode, "expires_at": expiry, **credential}
 
