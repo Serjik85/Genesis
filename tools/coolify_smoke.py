@@ -237,6 +237,13 @@ def main():
             ):
                 assert request(base, path)[0] == 404, path
                 assert request(base, path, body={})[0] == 404, path
+            for path in ("/.well-known/ai-catalog.json", "/.well-known/ard.json"):
+                status, body, _ = request(base, path)
+                assert status == 200 and json.loads(body)["specVersion"] == "1.0"
+                assert request(base, path, body={})[0] == 405
+            assert request(base, "/robots.txt")[0] == 200
+            assert request(base, "/robots.txt", body={})[0] == 405
+            assert request(base, "/.well-known/unknown.json")[0] == 404
             assert request(base, "/static/activity_report.js", body={})[0] == 405
             for path in (
                 "/admin%2fapi/state",

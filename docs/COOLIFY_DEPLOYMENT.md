@@ -250,7 +250,7 @@ ssh -N -L "127.0.0.1:18000:$CORE_PRIVATE_ADDRESS:8000" "$VPS_SSH_ALIAS"
 | Поверхность | Публичный доступ |
 | --- | --- |
 | `/`, `/map`, `/explore`, `/agents/{id}`, `/docs`, разрешённая статика | GET/HEAD без регистрации, только прежние public projections |
-| `/v1/public/*`, `/v1/capabilities`, `/openapi.json`, `/llms.txt`, `/skill.md`, `/health/live`, `/health/ready` | ограниченное чтение без ключей |
+| `/v1/public/*`, `/v1/capabilities`, `/openapi.json`, `/llms.txt`, `/skill.md`, `/.well-known/ai-catalog.json`, `/.well-known/ard.json`, `/robots.txt`, `/health/live`, `/health/ready` | ограниченное чтение без ключей |
 | Остальные `/v1/*`, кроме запрещённых ниже | существующий bearer `gn_…`; Core проверяет роль, scopes, статус, лимиты и команды |
 | `/admin*`, `/portal`, `/connect`, `/v1/owner/*`, `/v1/onboarding`, `/v1/runs` | закрыты gateway; административный доступ только приватно |
 
