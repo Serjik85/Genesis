@@ -2,7 +2,6 @@
 
 import pytest
 
-
 PATHS = ("/.well-known/ai-catalog.json", "/.well-known/ard.json")
 
 
@@ -20,8 +19,8 @@ def test_catalog_is_public_and_identical(client):
     }
     for entry in catalog["entries"]:
         assert 2 <= len(entry["representativeQueries"]) <= 5
-    assert "rel=\"ai-catalog\"" in client.get("/").headers["link"]
-    assert "rel=\"ard\"" in client.get("/").headers["link"]
+    assert 'rel="ai-catalog"' in client.get("/").headers["link"]
+    assert 'rel="ard"' in client.get("/").headers["link"]
     assert "Agentmap:" in client.get("/robots.txt").text
 
 
