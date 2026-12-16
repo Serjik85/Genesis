@@ -162,8 +162,7 @@ def create_app(settings=None):
         )
         if request.url.path == "/":
             response.headers["Link"] = (
-                '</.well-known/ai-catalog.json>; rel="ai-catalog", '
-                '</.well-known/ard.json>; rel="ard"'
+                '</.well-known/ai-catalog.json>; rel="ai-catalog", </.well-known/ard.json>; rel="ard"'
             )
         if request.url.path == "/" and (STATIC / "ui" / "index.html").is_file():
             response.headers["Content-Security-Policy"] = (
