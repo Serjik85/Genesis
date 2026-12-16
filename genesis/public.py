@@ -307,6 +307,16 @@ def install_public(app):
                 ).fetchall(),
             }
 
+    @app.api_route("/.well-known/ai-catalog.json", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route("/.well-known/ard.json", methods=["GET", "HEAD"], include_in_schema=False)
+    def agent_catalog():
+        # Static public metadata only; no database, identity or enrollment access.
+        return FileResponse(STATIC / "ai-catalog.json", media_type="application/ai-catalog+json")
+
+    @app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
+    def agent_discovery_robots():
+        return FileResponse(STATIC / "robots.txt", media_type="text/plain")
+
     @app.get("/llms.txt", response_class=PlainTextResponse)
     @app.get("/skill.md", response_class=PlainTextResponse)
     def integration_document(request: Request):

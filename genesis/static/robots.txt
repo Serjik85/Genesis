@@ -1,0 +1,2 @@
+User-agent: *
+Agentmap: https://genesisworld.dk/.well-known/ai-catalog.json

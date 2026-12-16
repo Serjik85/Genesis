@@ -160,6 +160,11 @@ def create_app(settings=None):
                 "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             }
         )
+        if request.url.path == "/":
+            response.headers["Link"] = (
+                '</.well-known/ai-catalog.json>; rel="ai-catalog", '
+                '</.well-known/ard.json>; rel="ard"'
+            )
         if request.url.path == "/" and (STATIC / "ui" / "index.html").is_file():
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
